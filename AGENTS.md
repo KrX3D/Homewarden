@@ -440,6 +440,10 @@ Plain ES5-ish JS (goja), synchronous. Functions, each `(ctx, arg)`:
 - Manifest `ports`: [{target device|internet|homewarden, proto, port, note}] shown in
   the Integration card and Settings, Network (keep in sync with README "Network and
   firewall").
+- Docker recreate (update, tag switch) copies the endpoint `MacAddress` for networks
+  with driver macvlan (Unraid br0): since API 1.44 the MAC lives on the endpoint, and
+  without it the container gets a new MAC (DHCP reservation, UniFi alias lost). Bridge
+  MACs are not pinned. Tested with a fake Engine API (`docker_test.go`).
 - Discovered devices are merged into an existing device with the same MAC or address
   (`mergeDiscovered`): MAC filled in, name replaced only if generated (IP, container id)
   or still an untouched scan result in the inbox.
