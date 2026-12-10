@@ -419,7 +419,7 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
 ### Integration contract (main.js)
 
 Plain ES5-ish JS (goja), synchronous. Functions, each `(ctx, arg)`:
-- `detect(ctx)` -> `{facts: {...}, components: [{id, name, group, installed,
+- `detect(ctx, {fresh})` -> `{facts: {...}, components: [{id, name, group, installed,
   available, updateAvailable?, security?, updatable?, meta?}]}`. `group`: os, package,
   container, image, app, plugin, action. `meta.warning`: reboots | restarts-services |
   restarts-host | restarts-container | self (UI shows a pill). `meta.changelog`: URL.
@@ -440,12 +440,17 @@ Plain ES5-ish JS (goja), synchronous. Functions, each `(ctx, arg)`:
 - Manifest `ports`: [{target device|internet|homewarden, proto, port, note}] shown in
   the Integration card and Settings, Network (keep in sync with README "Network and
   firewall").
+- OctoPrint update waits until the Software Update check is idle and the targets are
+  current (one forced check after it was busy/restarting); still outdated = job fails.
+  Its own backup is skipped when `ctx.device.backupBeforeUpdate` (no second copy on the SD).
 - Discovered devices are merged into an existing device with the same MAC or address
   (`mergeDiscovered`): MAC filled in, name replaced only if generated (IP, container id)
   or still an untouched scan result in the inbox.
 - `discover(ctx)` (capability `discover`) -> `[{externalId, name, host, kind, state:
   running|stopped, group, presence?}]`; new ones land in the inbox as children.
-ctx: `device`, `settings`, `log()`, `sleep(ms)`, `now()`, `secret(settingKey)` ->
+`fresh` is true for scans a user started and the rescan after an update (skip caches;
+OctoPrint forces its update check only then). ctx: `device` ({id, name, host, kind,
+backupBeforeUpdate = the core backs up inside update jobs}), `settings`, `log()`, `sleep(ms)`, `now()`, `secret(settingKey)` ->
 `{username, secret, type}`, `util.compareVersions`, `ssh.exec(cmd, {sudo, timeout,
 stdin})` -> `{stdout, stderr, code}`, `http.request({method, url, headers, body,
 timeout, insecure})` -> `{status, headers, body, json}`, `docker.request(method, path,
