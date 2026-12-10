@@ -1063,6 +1063,8 @@
  "mon.backupPattern": "File name pattern",
  "mon.maxAge": "Max age (hours)",
  "mon.maxAgeHint": "26 = daily, 192 = weekly, 840 = monthly",
+ "mon.minBytes": "Minimum size (bytes)",
+ "mon.minBytesHint": "The newest file must be at least this big. Catches empty archives. 0 = any size.",
  "mon.backupIntro": "Runs on the device chosen below (SSH or agent, as its login user, read only) and looks for the newest file below the folder, including subfolders. Down when it is older than the max age, the folder is missing or no file matches the pattern (e.g. *.unf, *.tar.gz).",
  "mon.parityIntro": "Runs on the Unraid device chosen below and reads /boot/config/parity-checks.log. Down when the last finished parity check is older than the max age or found errors. Cancelled checks do not count; a check that is running right now counts as fresh.",
  "monType.resolvers": "DNS servers of a host",
