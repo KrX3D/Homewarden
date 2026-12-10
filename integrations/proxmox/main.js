@@ -57,7 +57,15 @@ function waitTask(ctx, n, upid, minutes) {
   throw new Error('task did not finish in time');
 }
 
+// Refreshes the package lists inside an LXC. The host gets pve-daily-update, the
+// containers do not, so without this their lists are as old as the last manual update.
+function lxcRefresh(ctx, vmid) {
+  var r = ctx.ssh.exec('pct exec ' + vmid + ' -- sh -c "command -v apt-get >/dev/null && apt-get update -qq"', { sudo: true, timeout: 300 });
+  if (r.code !== 0 && (r.stderr || '').trim()) ctx.log('LXC ' + vmid + ': could not refresh package lists (' + r.stderr.trim().split('\n').pop() + ')');
+}
+
 function lxcUpdates(ctx, vmid) {
+  lxcRefresh(ctx, vmid);
   // A container without apt (Alpine etc.) just reports nothing.
   var r = ctx.ssh.exec('pct exec ' + vmid + ' -- sh -c "command -v apt-get >/dev/null && LANG=C apt-get -s -o Debug::NoLocking=1 dist-upgrade"', { sudo: true, timeout: 120 });
   if (r.code !== 0) return null;
@@ -259,8 +267,16 @@ function update(ctx, ids) {
   lxcs.forEach(function (vmid) {
     if (!/^\d+$/.test(vmid)) return;
     try {
-      if (setting(ctx, 'snapshotBeforeUpdate', true)) snapshot(ctx, n, vmid);
+      if (setting(ctx, 'snapshotBeforeUpdate', true)) {
+        // Storage without snapshot support (directory, some mount points) fails here.
+        // Unless a snapshot is required, update anyway and say so.
+        try { snapshot(ctx, n, vmid); } catch (se) {
+          if (setting(ctx, 'requireSnapshot', false)) throw new Error('snapshot failed, not updated: ' + (se.message || se));
+          ctx.log('LXC ' + vmid + ': WARNING: snapshot failed (' + (se.message || se) + '); updating without one.');
+        }
+      }
       ctx.log('LXC ' + vmid + ': updating');
+      lxcRefresh(ctx, vmid);
       var r = ctx.ssh.exec('pct exec ' + vmid + ' -- env ' + ENV + ' apt-get ' + OPTS + ' dist-upgrade', { sudo: true, timeout: 3600 });
       ctx.log((r.stdout + '\n' + r.stderr).trim().split('\n').slice(-15).join('\n'));
       if (r.code !== 0) throw new Error('apt-get exited with ' + r.code);
