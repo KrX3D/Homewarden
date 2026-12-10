@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	builtin "github.com/KrX3D/Homewarden/integrations"
@@ -199,5 +200,42 @@ func TestUnraidParsePluginsAndVMs(t *testing.T) {
 		`{"externalId":"vm/Win 11","name":"Win 11","host":"","mac":"","kind":"generic","state":"stopped","group":"VMs"}]`), &wantVMs)
 	if !reflect.DeepEqual(vms["vms"], wantVMs) {
 		t.Fatalf("vms %v", vms["vms"])
+	}
+}
+
+// A container updated outside Unraid keeps its old "local" digest in Unraid's status
+// file; statusFixes sets it to the digest the image has now.
+func TestUnraidStatusFixes(t *testing.T) {
+	newD := "sha256:" + strings.Repeat("b", 64)
+	oldD := "sha256:" + strings.Repeat("a", 64)
+	otherD := "sha256:" + strings.Repeat("c", 64)
+	raw := "@@file\n" + `{
+    "ghcr.io/netbootxyz/netbootxyz:latest": {"local": "` + oldD + `", "remote": "` + newD + `", "status": "false"},
+    "rclone/rclone:latest": {"local": "` + oldD + `", "remote": "` + otherD + `", "status": "false"},
+    "postgres:17": {"local": "` + oldD + `", "remote": null, "status": "undef"}
+}` + "\n@@digests\n" +
+		"ghcr.io/netbootxyz/netbootxyz:latest|" + newD + "\n" +
+		"rclone/rclone:latest|" + oldD + "\n" +
+		"postgres:17|" + otherD + "\n" +
+		"<none>:<none>|<none>\n"
+	res := runUnraidFn(t, "statusFixes", map[string]any{"raw": raw})
+	if got, _ := json.Marshal(res["changed"]); string(got) != `["ghcr.io/netbootxyz/netbootxyz:latest","postgres:17"]` {
+		t.Fatalf("changed: %s", got)
+	}
+	var file map[string]map[string]any
+	if err := json.Unmarshal([]byte(res["json"].(string)), &file); err != nil {
+		t.Fatal(err)
+	}
+	if e := file["ghcr.io/netbootxyz/netbootxyz:latest"]; e["local"] != newD || e["status"] != "true" {
+		t.Fatalf("netbootxyz: %v", e)
+	}
+	if e := file["rclone/rclone:latest"]; e["local"] != oldD || e["status"] != "false" {
+		t.Fatalf("a real pending update must stay: %v", e)
+	}
+	if e := file["postgres:17"]; e["local"] != otherD || e["status"] != "undef" {
+		t.Fatalf("postgres: %v", e)
+	}
+	if res := runUnraidFn(t, "statusFixes", map[string]any{"raw": "@@digests\nx:1|" + newD + "\n"}); res["json"] != "" {
+		t.Fatalf("no status file: %v", res)
 	}
 }

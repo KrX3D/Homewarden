@@ -343,14 +343,25 @@ function recreate(ctx, name, newImage) {
       throw new Error(name + ': update failed and the previous image did not start either: ' + why);
     }
   }
+  var keptOld = false;
   if (!safety) {
     ctx.log(name + ': updated');
   } else if (setting(ctx, 'removeOld', true)) {
     dock(ctx, 'DELETE', '/containers/' + old.Id);
     ctx.log(name + ': updated, old container removed');
   } else {
+    keptOld = true;
     ctx.log(name + ': updated, old container kept as ' + tmp);
   }
+  if (!keptOld && setting(ctx, 'removeOldImage', true)) removeImage(ctx, name, old.Image);
+}
+
+// The previous image is untagged after the pull. Unraid deletes it after its own
+// updates; do the same unless another container still uses it (Docker answers 409).
+function removeImage(ctx, name, id) {
+  var r = ctx.docker.request('DELETE', '/images/' + encodeURIComponent(id));
+  if (r.status === 200) ctx.log(name + ': previous image removed');
+  else if (r.status !== 404) ctx.log(name + ': previous image kept (' + (r.json && r.json.message || 'HTTP ' + r.status) + ')');
 }
 
 function update(ctx, ids) {
