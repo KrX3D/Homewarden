@@ -436,7 +436,7 @@ func (s *Server) scanDevice(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "no_integration")
 		return
 	}
-	j, err := s.sw.Software.EnqueueScan(r.Context(), d, PrincipalFrom(r).User.Username)
+	j, err := s.sw.Software.EnqueueFreshScan(r.Context(), d, PrincipalFrom(r).User.Username)
 	if err != nil {
 		internal(w, err)
 		return

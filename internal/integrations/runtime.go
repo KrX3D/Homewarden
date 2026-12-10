@@ -46,6 +46,19 @@ func Settings(d store.Device) map[string]any {
 	return cfg.Settings
 }
 
+// coreBackupBeforeUpdate reports whether the core makes a backup (Backups card, target
+// set) inside every update job, so an integration can skip its own extra one.
+func coreBackupBeforeUpdate(d store.Device) bool {
+	var cfg struct {
+		Backup struct {
+			TargetID     int64 `json:"targetId"`
+			BeforeUpdate bool  `json:"beforeUpdate"`
+		} `json:"backup"`
+	}
+	_ = json.Unmarshal(d.Config, &cfg)
+	return cfg.Backup.BeforeUpdate && cfg.Backup.TargetID > 0
+}
+
 // withManifestDefaults fills settings that neither the device nor the integration
 // defaults set with the manifest's default, the last step of the lookup order.
 func withManifestDefaults(in *Integration, d store.Device) store.Device {
@@ -170,7 +183,8 @@ func (c *call) throw(format string, args ...any) {
 func (c *call) ctxObject() *goja.Object {
 	vm := c.vm
 	o := vm.NewObject()
-	o.Set("device", map[string]any{"id": c.dev.ID, "name": c.dev.Name, "host": c.dev.Host, "kind": c.dev.Kind})
+	o.Set("device", map[string]any{"id": c.dev.ID, "name": c.dev.Name, "host": c.dev.Host, "kind": c.dev.Kind,
+		"backupBeforeUpdate": coreBackupBeforeUpdate(c.dev)})
 	o.Set("settings", Settings(c.dev))
 	o.Set("log", func(call goja.FunctionCall) goja.Value {
 		parts := make([]string, len(call.Arguments))
