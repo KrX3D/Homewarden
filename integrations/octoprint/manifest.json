@@ -1,6 +1,6 @@
 {
   "id": "octoprint",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "minCore": "0.1.0",
   "name": {
     "en": "OctoPrint / OctoPi",
@@ -77,8 +77,8 @@
         "de": "Vor Updates ein OctoPrint-Backup erstellen"
       },
       "help": {
-        "en": "Uses OctoPrint's backup plugin. The backup stays on the Pi; copying it to a share is set up under Backups.",
-        "de": "Nutzt das Backup-Plugin von OctoPrint. Das Backup bleibt auf dem Pi; das Kopieren auf eine Freigabe richtest du unter Backups ein."
+        "en": "Uses OctoPrint's backup plugin. The backup stays on the Pi; copying it to a share is set up under Backups. Skipped when the Backups card already backs up before updates.",
+        "de": "Nutzt das Backup-Plugin von OctoPrint. Das Backup bleibt auf dem Pi; das Kopieren auf eine Freigabe richtest du unter Backups ein. Entfällt, wenn die Karte Backups schon vor Updates sichert."
       }
     },
     {

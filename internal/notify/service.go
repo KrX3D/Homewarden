@@ -246,6 +246,7 @@ func (s *Service) onSoftware(ctx context.Context, deviceID int64) {
 	}
 	for _, w := range []string{"undervoltage", "disk_problems", "datastore_full", "backup_old", "backup_errors", "unifi_offline", "eol",
 		"public_flash", "public_shares", "smb1_on", "upnp_on", "autostart_off", "no_healthcheck", "latest_tag", "stale_share_cfg",
+		"privileged", "no_notify_agent", "stale_template", "docker_img_full",
 		"npm_host_offline", "npm_cert_expiring", "npm_upstream_down"} {
 		if !present[w] {
 			_ = s.St.ClearSent(ctx, fmt.Sprintf("warn:%d:%s:", deviceID, w))
@@ -273,6 +274,8 @@ func warningText(lang, w string) string {
 		"smb1_on": "NetBIOS/SMB1 is on.", "upnp_on": "UPnP is on.",
 		"autostart_off": "Running containers have autostart off.", "no_healthcheck": "Running containers have no healthcheck.",
 		"latest_tag": "Containers with data run a ':latest' image.", "stale_share_cfg": "Leftover share .cfg files on the flash.",
+		"privileged": "Containers run privileged.", "no_notify_agent": "Unraid has no notification agent enabled.",
+		"stale_template": "Container templates without a container.", "docker_img_full": "docker.img is filling up.",
 		"npm_host_offline": "Nginx Proxy Manager reports a proxy host as offline.", "npm_cert_expiring": "An NPM certificate expires soon and was not renewed.",
 		"npm_upstream_down": "A proxy host's upstream does not answer.",
 	}
@@ -287,6 +290,8 @@ func warningText(lang, w string) string {
 		"smb1_on": "NetBIOS/SMB1 ist an.", "upnp_on": "UPnP ist an.",
 		"autostart_off": "Laufende Container haben keinen Autostart.", "no_healthcheck": "Laufende Container haben keinen Healthcheck.",
 		"latest_tag": "Container mit Daten laufen mit einem ':latest'-Image.", "stale_share_cfg": "Übrige Freigabe-.cfg-Dateien auf dem Flash.",
+		"privileged": "Container laufen privilegiert.", "no_notify_agent": "In Unraid ist kein Benachrichtigungs-Agent aktiv.",
+		"stale_template": "Container-Vorlagen ohne Container.", "docker_img_full": "docker.img läuft voll.",
 		"npm_host_offline": "Nginx Proxy Manager meldet einen Proxy-Host als offline.", "npm_cert_expiring": "Ein NPM-Zertifikat läuft bald ab und wurde nicht erneuert.",
 		"npm_upstream_down": "Das Ziel eines Proxy-Hosts antwortet nicht.",
 	}

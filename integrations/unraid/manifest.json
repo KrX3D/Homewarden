@@ -1,14 +1,14 @@
 {
   "id": "unraid",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "minCore": "0.1.0",
   "name": {
     "en": "Unraid",
     "de": "Unraid"
   },
   "description": {
-    "en": "Beta. Unraid over SSH: OS version (notify only), every plugin individually through Unraid's own plugin manager, array and disk health. Updates wait during a parity check or rebuild and while the mover runs. Read-only drift checks flag public flash or shares, SMB1/NetBIOS, UPnP, running containers without autostart or healthcheck, ':latest' on containers with appdata, and leftover share .cfg files. Containers: add a second device of type Docker host that runs on this one.",
-    "de": "Beta. Unraid per SSH: OS-Version (nur Hinweis), jedes Plugin einzeln über Unraids eigenen Plugin-Manager, Zustand von Array und Platten. Updates warten während Paritätsprüfung oder Rebuild und solange der Mover läuft. Lesende Drift-Prüfungen melden öffentlichen Flash oder Freigaben, SMB1/NetBIOS, UPnP, laufende Container ohne Autostart oder Healthcheck, ':latest' bei Containern mit appdata und übrig gebliebene Freigabe-.cfg-Dateien. Container: ein zweites Gerät vom Typ Docker-Host anlegen, das auf diesem läuft."
+    "en": "Beta. Unraid over SSH: OS version (notify only), every plugin individually through Unraid's own plugin manager, array and disk health. Updates wait during a parity check or rebuild and while the mover runs. Read-only drift checks flag public flash or shares, SMB1/NetBIOS, UPnP, running containers without autostart or healthcheck, ':latest' on containers with appdata, leftover share .cfg files, privileged containers, no notification agent, templates without a container and a filling docker.img. Lists the server's VMs as devices. Containers: add a second device of type Docker host that runs on this one.",
+    "de": "Beta. Unraid per SSH: OS-Version (nur Hinweis), jedes Plugin einzeln über Unraids eigenen Plugin-Manager, Zustand von Array und Platten. Updates warten während Paritätsprüfung oder Rebuild und solange der Mover läuft. Lesende Drift-Prüfungen melden öffentlichen Flash oder Freigaben, SMB1/NetBIOS, UPnP, laufende Container ohne Autostart oder Healthcheck, ':latest' bei Containern mit appdata übrig gebliebene Freigabe-.cfg-Dateien, privilegierte Container, fehlenden Benachrichtigungs-Agenten, Vorlagen ohne Container und ein volllaufendes docker.img. Zeigt die VMs des Servers als Geräte. Container: ein zweites Gerät vom Typ Docker-Host anlegen, das auf diesem läuft."
   },
   "howto": {
     "en": "1. Unraid: Settings, Management Access: SSH enabled.\n2. In the Connection card use Install key with user root and the root password once. Unraid rebuilds /root on every boot, so the key is also written to /boot/config/ssh/root/authorized_keys by this integration on the first scan, which Unraid restores at boot.\n3. OS updates are only shown, never installed: Homewarden normally runs on this server, and an OS update needs a reboot. Use Tools, Update OS in Unraid.\n4. For the containers: add a device Unraid Docker, type Docker host, Runs on this Unraid, endpoint unix:///var/run/docker.sock.",
@@ -57,8 +57,8 @@
         "de": "Auf Konfigurations-Drift prüfen"
       },
       "help": {
-        "en": "Each scan reads flash.cfg, ident.cfg, the share .cfg files, Unraid's autostart list and docker inspect of running containers. Changes nothing. Findings show as warnings on the device and the overview.",
-        "de": "Jeder Scan liest flash.cfg, ident.cfg, die .cfg-Dateien der Freigaben, Unraids Autostart-Liste und docker inspect der laufenden Container. Ändert nichts. Funde erscheinen als Warnungen am Gerät und in der Übersicht."
+        "en": "Each scan reads flash.cfg, ident.cfg, the share .cfg files, Unraid's autostart list, docker inspect of running containers, the notification agents, the user templates and the docker.img usage. Changes nothing. Findings show as warnings on the device and the overview.",
+        "de": "Jeder Scan liest flash.cfg, ident.cfg, die .cfg-Dateien der Freigaben, Unraids Autostart-Liste, docker inspect der laufenden Container, die Benachrichtigungs-Agenten, die Benutzer-Vorlagen und die Belegung von docker.img. Ändert nichts. Funde erscheinen als Warnungen am Gerät und in der Übersicht."
       }
     },
     {
@@ -70,8 +70,21 @@
         "de": "Bei Drift-Prüfungen überspringen"
       },
       "help": {
-        "en": "Comma-separated container or share names. \"name\" skips every check for it, \"name:check\" only one: public, cfg, autostart, healthcheck, latest (flash:public for the flash). Example: netbootxyz:autostart, homepage:autostart",
-        "de": "Container- oder Freigabenamen, durch Komma getrennt. \"name\" überspringt alle Prüfungen dafür, \"name:prüfung\" nur eine: public, cfg, autostart, healthcheck, latest (flash:public für den Flash). Beispiel: netbootxyz:autostart, homepage:autostart"
+        "en": "Comma-separated container or share names. \"name\" skips every check for it, \"name:check\" only one: public, cfg, autostart, healthcheck, latest, privileged, template (flash:public for the flash, notify for the agent check, docker.img for its usage). Example: netbootxyz:autostart, homepage:autostart",
+        "de": "Container- oder Freigabenamen, durch Komma getrennt. \"name\" überspringt alle Prüfungen dafür, \"name:prüfung\" nur eine: public, cfg, autostart, healthcheck, latest, privileged, template (flash:public für den Flash, notify für die Agenten-Prüfung, docker.img für dessen Belegung). Beispiel: netbootxyz:autostart, homepage:autostart"
+      }
+    },
+    {
+      "key": "dockerImgPercent",
+      "type": "number",
+      "default": 75,
+      "label": {
+        "en": "Warn when docker.img is fuller than (%)",
+        "de": "Warnen, wenn docker.img voller ist als (%)"
+      },
+      "help": {
+        "en": "Only for docker.img (a loop device), not a Docker directory. 0 = off.",
+        "de": "Nur für docker.img (ein Loop-Gerät), nicht für ein Docker-Verzeichnis. 0 = aus."
       }
     }
   ],
@@ -90,7 +103,8 @@
     "detect",
     "update",
     "busy",
-    "metrics"
+    "metrics",
+    "discover"
   ],
   "entry": "main.js",
   "files": [
