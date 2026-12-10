@@ -368,7 +368,7 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   `homewarden-*`).
 - PBS: API (`PBSAPIToken=<tokenid>:<secret>`, colon!), datastore usage, newest backup,
   failed tasks; package updates optional (off for PBS in Docker).
-- UniFi: classic API (/proxy/network on UniFi OS), X-API-KEY or local login (TOKEN cookie + X-CSRF-Token); firmware via `cmd/devmgr upgrade`, gateways last.
+- UniFi: classic API (/proxy/network on UniFi OS), X-API-KEY or local login (TOKEN cookie + X-CSRF-Token); firmware via `cmd/devmgr upgrade`, one device at a time (deepest uplink chain first, gateways last), each waited for up to 15 min until it is online with new firmware; stops at the first that does not come back.
 - DeployDeck: session login (`POST /api/login`, cookie `dd_session`), reads `/api/hosts`
   + `/api/scripts`; update = `POST /api/scripts/{id}/run` (share) or
   `/api/scripts/{installScriptId}/install {computer}` (PC). Tested on a fake only.
