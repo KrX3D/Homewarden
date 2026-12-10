@@ -44,8 +44,31 @@ function api(ctx, method, path, body, opts) {
   return r;
 }
 
+// One entity with attributes HA cannot serialize makes GET /api/states answer 500 for
+// everyone (seen with a HACS integration's Undefined attributes). The template API
+// renders only the entities and attributes used here, so it still works then.
+var STATES_TEMPLATE =
+  "{%- set ns = namespace(o=[]) -%}" +
+  "{%- for s in states if s.domain == 'update' or (s.domain in ['sensor', 'binary_sensor'] and s.attributes.get('device_class') == 'battery') -%}" +
+  "{%- set a = s.attributes -%}" +
+  "{%- set ns.o = ns.o + [{'entity_id': s.entity_id, 'state': s.state, 'attributes': {" +
+  "'title': a.get('title'), 'friendly_name': a.get('friendly_name'), 'installed_version': a.get('installed_version'), " +
+  "'latest_version': a.get('latest_version'), 'supported_features': a.get('supported_features'), 'in_progress': a.get('in_progress'), " +
+  "'release_url': a.get('release_url'), 'skipped_version': a.get('skipped_version'), 'entity_picture': a.get('entity_picture'), " +
+  "'device_class': a.get('device_class'), 'unit_of_measurement': a.get('unit_of_measurement')}}] -%}" +
+  "{%- endfor -%}{{ ns.o | tojson }}";
+
 function allStates(ctx) {
-  return api(ctx, 'GET', '/api/states').json || [];
+  var r = api(ctx, 'GET', '/api/states', null, { quiet: true });
+  if (r && r.status < 400) return r.json || [];
+  if (r && r.status !== 500) api(ctx, 'GET', '/api/states'); // throws the usual error
+  ctx.log('GET /api/states failed' + (r ? ' (HTTP ' + r.status + ')' : '') + ', reading update and battery entities through the template API.');
+  var t = api(ctx, 'POST', '/api/template', { template: STATES_TEMPLATE });
+  try {
+    return t.json || JSON.parse(t.body) || [];
+  } catch (e) {
+    throw new Error('Home Assistant GET /api/states failed and the template API gave no usable answer: ' + String(t.body).slice(0, 200));
+  }
 }
 
 function updateEntities(states) {
