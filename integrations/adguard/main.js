@@ -63,9 +63,28 @@ function detect(ctx) {
     avgMs: stats.avg_processing_time ? Math.round(stats.avg_processing_time * 10000) / 10 : null,
     statsHours: stats.time_units === 'days' ? (stats.dns_queries || []).length * 24 : (stats.dns_queries || []).length,
     queriesSeries: (stats.dns_queries || []).slice(-24), blockedSeries: (stats.blocked_filtering || []).slice(-24),
-    filterLists: filters.length, rules: rules, customRules: userRules.length,
-    syncKey: fingerprint(filters.map(function (f) { return f.url; }).sort().concat(['--']).concat(userRules.slice().sort()))
+    filterLists: filters.length, rules: rules, customRules: userRules.length
   };
+  // What has to match between instances, one fingerprint per part so the overview can
+  // say which part differs. Rewrites (e.g. *.krx3d.de -> the proxy) and upstream DNS
+  // servers matter as much as the block lists. Parts the API does not answer are left out.
+  var parts = {
+    filters: fingerprint(filters.map(function (f) { return f.url; }).sort()),
+    rules: fingerprint(userRules.slice().sort())
+  };
+  try {
+    var rw = agh(ctx, 'GET', '/rewrite/list') || [];
+    parts.rewrites = fingerprint(rw.map(function (r) { return r.domain + '=' + r.answer; }).sort());
+    facts.rewrites = rw.length;
+  } catch (e) { ctx.log('Rewrites: ' + (e.message || e)); }
+  try {
+    var dns = agh(ctx, 'GET', '/dns_info') || {};
+    var ups = (dns.upstream_dns || []).map(function (u) { return String(u).trim(); }).filter(function (u) { return u && u.charAt(0) !== '#'; });
+    parts.upstreams = fingerprint(ups.slice().sort());
+    facts.upstreams = ups;
+  } catch (e) { ctx.log('Upstream DNS: ' + (e.message || e)); }
+  facts.syncParts = parts;
+  facts.syncKey = fingerprint(Object.keys(parts).sort().map(function (k) { return k + ':' + parts[k]; }));
   if (!facts.protection) facts.warnings = ['adguard_protection_off'];
 
   var comp = { id: 'app', name: 'AdGuard Home', group: 'app', installed: version, available: '', updateAvailable: false, updatable: false };

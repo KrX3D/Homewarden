@@ -252,8 +252,9 @@ decision is made or changed, update it in the same PR.
   the last 30 results, and a 7-day timeline (monitor outages from results, update and
   backup jobs). Offline devices without an offline alert count as "only sometimes on".
 - Overview sources (internal/api/overview_sources.go) read integration facts:
-  adguard (DNS tile, instances compared by `syncKey` = filter URLs + custom rules,
-  `adguard_out_of_sync` problem), unifi `facts.wan` (Internet tile, from /stat/health),
+  adguard (DNS tile, instances compared by `syncKey` over `syncParts` = fingerprints of
+  filters, rules, rewrites (/rewrite/list), upstreams (/dns_info); `adguard_out_of_sync`
+  problem with the differing part keys in `why`, translated as `ov.adguardPart.*`), unifi `facts.wan` (Internet tile, from /stat/health),
   nginx-proxy-manager (proxy tile, certificates within 30 days into "waiting"),
   proxmox-backup `facts.backupGroups` (per guest newest snapshot + verify state; tile
   and a table on the Backups page, guests matched by external id lxc/ID or qemu/ID),
