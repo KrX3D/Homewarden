@@ -455,6 +455,10 @@ Plain ES5-ish JS (goja), synchronous. Functions, each `(ctx, arg)`:
 - Manifest `ports`: [{target device|internet|homewarden, proto, port, note}] shown in
   the Integration card and Settings, Network (keep in sync with README "Network and
   firewall").
+- linux-apt: reboot pending = /var/run/reboot-required OR a newer kernel of the running
+  flavour in /lib/modules (`kernelReboot`, flavour = last "-" part: amd64, v8, 2712;
+  plain Debian/Raspberry Pi OS have no reboot-required file). Kernel packages get the
+  `needs-reboot` pill.
 - OctoPrint update waits until the Software Update check is idle and the targets are
   current (one forced check after it was busy/restarting); still outdated = job fails.
   Its own backup is skipped when `ctx.device.backupBeforeUpdate` (no second copy on the SD).
