@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"sort"
+	"strings"
 )
 
 // Overview data from integration facts: AdGuard Home (DNS), UniFi (internet), Nginx
@@ -82,6 +83,7 @@ type ovPRs struct {
 type sources struct {
 	dns      *ovDNS
 	dnsKeys  map[string]bool
+	dnsParts map[string]map[string]bool // part -> fingerprints seen
 	internet *ovInternet
 	proxy    *ovProxy
 	pbs      *ovPBS
@@ -94,12 +96,13 @@ func (x *sources) add(kind, name string, id int64, raw json.RawMessage, now int6
 	switch kind {
 	case "adguard":
 		var f struct {
-			Protection bool      `json:"protection"`
-			Queries    int64     `json:"queries"`
-			Blocked    int64     `json:"blocked"`
-			AvgMs      *float64  `json:"avgMs"`
-			Series     []float64 `json:"queriesSeries"`
-			SyncKey    string    `json:"syncKey"`
+			Protection bool              `json:"protection"`
+			Queries    int64             `json:"queries"`
+			Blocked    int64             `json:"blocked"`
+			AvgMs      *float64          `json:"avgMs"`
+			Series     []float64         `json:"queriesSeries"`
+			SyncKey    string            `json:"syncKey"`
+			SyncParts  map[string]string `json:"syncParts"`
 		}
 		if json.Unmarshal(raw, &f) != nil || f.SyncKey == "" {
 			return
@@ -123,6 +126,15 @@ func (x *sources) add(kind, name string, id int64, raw json.RawMessage, now int6
 			}
 		}
 		x.dnsKeys[f.SyncKey] = true
+		for part, fp := range f.SyncParts {
+			if x.dnsParts == nil {
+				x.dnsParts = map[string]map[string]bool{}
+			}
+			if x.dnsParts[part] == nil {
+				x.dnsParts[part] = map[string]bool{}
+			}
+			x.dnsParts[part][fp] = true
+		}
 		if !f.Protection {
 			d.Off = append(d.Off, name)
 		}
@@ -238,7 +250,15 @@ func (x *sources) finish(chores *ovChores, today *ovToday, problems *[]ovProblem
 		x.dns.InSync = len(x.dnsKeys) <= 1
 		today.DNS = x.dns
 		if !x.dns.InSync {
-			*problems = append(*problems, ovProblem{Kind: "warning", Severity: "warn", Name: "AdGuard Home", Area: AreaNetwork, Code: "adguard_out_of_sync"})
+			// Which parts differ (filters, rules, rewrites, upstreams); the UI translates them.
+			var diff []string
+			for part, fps := range x.dnsParts {
+				if len(fps) > 1 {
+					diff = append(diff, part)
+				}
+			}
+			sort.Strings(diff)
+			*problems = append(*problems, ovProblem{Kind: "warning", Severity: "warn", Name: "AdGuard Home", Area: AreaNetwork, Code: "adguard_out_of_sync", Why: strings.Join(diff, ",")})
 		}
 	}
 	today.Internet, today.Proxy, today.PBS = x.internet, x.proxy, x.pbs

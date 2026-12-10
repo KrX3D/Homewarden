@@ -143,7 +143,7 @@ export type MonitorConfig = { url?: string; method?: string; expectStatus?: stri
   insecure?: boolean; certDays?: number; host?: string; port?: number; record?: string; server?: string; expect?: string; timeout?: number;
   container?: string; endpoint?: string; retries?: number; retryInterval?: number; resendEvery?: number; upsideDown?: boolean; certWarn?: string; area?: string;
   credentialId?: number; database?: string; topic?: string; tls?: boolean; tags?: string[];
-  path?: string; pattern?: string; maxAgeHours?: number; entities?: string[]; unavailableMinutes?: number; countUnknown?: boolean;
+  path?: string; pattern?: string; maxAgeHours?: number; minBytes?: number; entities?: string[]; unavailableMinutes?: number; countUnknown?: boolean;
   maxRatio?: number; minDevices?: number; ignoreIntegrations?: string[]; ignoreRefs?: string[]; names?: string[]; servers?: string[] };
 export type Monitor = { id: number; name: string; type: MonitorType; config: MonitorConfig; deviceId: number | null; parentId: number | null; interval: number; enabled: boolean; public: boolean;
   pushToken?: string; status: 'up' | 'down' | 'dependency' | 'unknown'; statusSince: number | null; lastCheck: number | null; lastMs: number | null; lastMsg: string;

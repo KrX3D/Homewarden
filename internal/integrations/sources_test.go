@@ -30,6 +30,10 @@ func TestAdGuard(t *testing.T) {
 				"user_rules": []string{"! comment", "||ads.example^", ""}}
 		case "/control/version.json":
 			data = map[string]any{"new_version": "v0.107.55", "can_autoupdate": true}
+		case "/control/rewrite/list":
+			data = []map[string]any{{"domain": "*.krx3d.de", "answer": "192.168.90.203"}}
+		case "/control/dns_info":
+			data = map[string]any{"upstream_dns": []string{"# comment", "https://dns.quad9.net/dns-query", ""}}
 		case "/control/update":
 			updated = true
 			data = map[string]any{}
@@ -44,6 +48,10 @@ func TestAdGuard(t *testing.T) {
 	f := res["facts"].(map[string]any)
 	if f["queries"] != float64(45280) || f["blockedPct"] != float64(31) || f["protection"] != false || f["rules"] != float64(100) || f["customRules"] != float64(1) || f["avgMs"] != 4.2 {
 		t.Fatalf("facts: %v", f)
+	}
+	parts, _ := f["syncParts"].(map[string]any)
+	if len(parts) != 4 || f["rewrites"] != float64(1) || len(f["upstreams"].([]any)) != 1 {
+		t.Fatalf("sync parts: %v rewrites %v upstreams %v", parts, f["rewrites"], f["upstreams"])
 	}
 	if w, _ := json.Marshal(f["warnings"]); string(w) != `["adguard_protection_off"]` {
 		t.Fatalf("warnings: %s", w)

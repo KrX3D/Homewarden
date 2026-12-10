@@ -164,29 +164,59 @@ function discover(ctx) {
   return out;
 }
 
+var GATEWAY = /^(udm|uxg|ugw|ucg)$/;
+
+// Hops from the gateway, following each device's uplink. Upgrading the deepest devices
+// first means a device never loses its own path to the controller while it waits.
+function depth(d, byMac) {
+  var n = 0, cur = d, seen = {};
+  while (cur && cur.uplink && cur.uplink.uplink_mac && !seen[cur.mac] && n < 20) {
+    seen[cur.mac] = true;
+    cur = byMac[cur.uplink.uplink_mac];
+    n++;
+  }
+  return n;
+}
+
+// Waits until the device is online again with a firmware other than `before`.
+function waitBack(ctx, mac, before, minutes) {
+  var until = ctx.now() + minutes * 60;
+  while (ctx.now() < until) {
+    ctx.sleep(10000);
+    var now;
+    try { now = call(ctx, 'GET', '/stat/device'); } catch (e) { continue; } // the gateway (and the controller on it) may be rebooting
+    var d = now.filter(function (x) { return x.mac === mac; })[0];
+    if (d && d.state === 1 && d.version !== before) return d.version;
+  }
+  return '';
+}
+
+// One device at a time: upgrading everything at once takes Wi-Fi and the switches down
+// together. Edge devices first, gateways last; stops at the first device that does not
+// come back, so a bad firmware does not reach the rest.
 function update(ctx, ids) {
   var all = ids.indexOf('*') >= 0;
   var devs = call(ctx, 'GET', '/stat/device');
+  var byMac = {};
+  devs.forEach(function (d) { byMac[d.mac] = d; });
   var targets = devs.filter(function (d) { return d.upgradable && d.state === 1 && (all || ids.indexOf('dev:' + d.mac) >= 0); });
   if (!targets.length) { ctx.log('Nothing to upgrade.'); return { upgraded: 0 }; }
-  // Gateways last: upgrading the gateway interrupts the connection to everything else.
-  targets.sort(function (a, b) { return (/udm|uxg|ugw|ucg/.test(a.type) ? 1 : 0) - (/udm|uxg|ugw|ucg/.test(b.type) ? 1 : 0); });
-  targets.forEach(function (d) {
-    ctx.log('Upgrading ' + (d.name || d.mac) + ' ' + d.version + ' -> ' + (d.upgrade_to_firmware || 'newest'));
-    call(ctx, 'POST', '/cmd/devmgr', { cmd: 'upgrade', mac: d.mac });
+  targets.sort(function (a, b) {
+    return ((GATEWAY.test(a.type) ? 1 : 0) - (GATEWAY.test(b.type) ? 1 : 0)) || (depth(b, byMac) - depth(a, byMac));
   });
-  ctx.log('The controller is upgrading ' + targets.length + ' devices; they restart on their own. Waiting for them to come back.');
-  var until = ctx.now() + 15 * 60;
-  var before = {};
-  targets.forEach(function (d) { before[d.mac] = d.version; });
-  while (ctx.now() < until) {
-    ctx.sleep(30000);
-    var now;
-    try { now = call(ctx, 'GET', '/stat/device'); } catch (e) { continue; } // gateway may be rebooting
-    // Done = back online with a different firmware version than before.
-    var pending = now.filter(function (d) { return before[d.mac] !== undefined && (d.state !== 1 || d.version === before[d.mac]); });
-    if (!pending.length) { ctx.log('All upgraded devices are back online.'); return { upgraded: targets.length }; }
-  }
-  ctx.log('Some devices did not report back within 15 minutes; check the controller.');
-  return { upgraded: targets.length };
+  var done = 0;
+  targets.forEach(function (d, i) {
+    var name = d.name || d.model || d.mac;
+    ctx.log('(' + (i + 1) + '/' + targets.length + ') Upgrading ' + name + ' ' + d.version + ' -> ' + (d.upgrade_to_firmware || 'newest'));
+    call(ctx, 'POST', '/cmd/devmgr', { cmd: 'upgrade', mac: d.mac });
+    var v = waitBack(ctx, d.mac, d.version, 15);
+    if (!v) {
+      var rest = targets.slice(i + 1).map(function (x) { return x.name || x.mac; });
+      throw new Error(name + ' did not come back with new firmware within 15 minutes; check it in UniFi.' +
+        (rest.length ? ' Not started: ' + rest.join(', ') + '.' : ''));
+    }
+    ctx.log('  ' + name + ' is back on ' + v);
+    done++;
+  });
+  return { upgraded: done };
 }
