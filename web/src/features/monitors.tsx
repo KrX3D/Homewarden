@@ -439,6 +439,7 @@ function MonitorModal({ monitor, monitors, onClose, onSaved }: { monitor: Monito
           <>
             <div className="row" style={{ alignItems: 'flex-start' }}>
               {num('maxAgeHours', t('mon.maxAge'), t('mon.maxAgeHint'), String(MAX_AGE[type]))}
+              {type === 'backup' && num('minBytes', t('mon.minBytes'), t('mon.minBytesHint'), '0')}
             </div>
             <p className="small muted" style={{ margin: 0 }}>{t('mon.' + type + 'Intro')}</p>
           </>

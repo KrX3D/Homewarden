@@ -46,6 +46,12 @@ func runDetect(t *testing.T, id string, srv *httptest.Server, settings map[strin
 // runFn installs the built-in integration and calls fn against srv.
 func runFn(t *testing.T, id string, srv *httptest.Server, settings map[string]any, fn string, arg ...any) (json.RawMessage, error) {
 	t.Helper()
+	return runFnExec(t, id, srv, settings, nil, fn, arg...)
+}
+
+// runFnExec is runFn with exec answering ssh.exec (nil = no SSH).
+func runFnExec(t *testing.T, id string, srv *httptest.Server, settings map[string]any, exec func(cmd string, sudo bool) (string, int), fn string, arg ...any) (json.RawMessage, error) {
+	t.Helper()
 	dir := t.TempDir()
 	st, err := store.Open(filepath.Join(dir, "t.db"))
 	if err != nil {
@@ -69,7 +75,7 @@ func runFn(t *testing.T, id string, srv *httptest.Server, settings map[string]an
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &Host{St: st, Vault: v}
+	h := &Host{St: st, Vault: v, Exec: exec}
 	return h.Call(context.Background(), in, store.Device{ID: 1, Name: "x", Host: u.Hostname(), Config: cfg}, fn, firstArg(arg), func(l string) { t.Log(l) })
 }
 

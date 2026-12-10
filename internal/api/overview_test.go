@@ -104,8 +104,8 @@ func TestOverviewSources(t *testing.T) {
 		st.SetDeviceState(ctx, d.ID, store.StateReady, now)
 		st.SetFacts(ctx, d.ID, json.RawMessage(facts), "")
 	}
-	dev("AdGuard", "adguard", `{"protection":true,"queries":1000,"blocked":300,"syncKey":"a","queriesSeries":[1,2]}`)
-	dev("AdGuard Standby", "adguard", `{"protection":false,"queries":10,"blocked":1,"syncKey":"b","queriesSeries":[1]}`)
+	dev("AdGuard", "adguard", `{"protection":true,"queries":1000,"blocked":300,"syncKey":"a","syncParts":{"filters":"1","rules":"2","rewrites":"3"},"queriesSeries":[1,2]}`)
+	dev("AdGuard Standby", "adguard", `{"protection":false,"queries":10,"blocked":1,"syncKey":"b","syncParts":{"filters":"1","rules":"2","rewrites":"4","upstreams":"5"},"queriesSeries":[1]}`)
 	dev("UDM SE", "unifi", `{"wan":{"status":"ok","isp":"Telekom","down":250,"up":40,"latency":9}}`)
 	dev("NPM", "nginx-proxy-manager", `{"enabledHosts":12,"offlineHosts":1,"certs":[{"name":"*.krx3d.de","expires":`+strconv.FormatInt(now+10*86400, 10)+`}]}`)
 	dev("PBS", "proxmox-backup", `{"maxAgeHours":48,"backupGroups":[{"id":"101","last":`+strconv.FormatInt(now-3600, 10)+`,"verify":"ok"},{"id":"200","last":1000,"verify":"failed"}]}`)
@@ -126,7 +126,13 @@ func TestOverviewSources(t *testing.T) {
 	}
 	var outOfSync bool
 	for _, p := range ov.Problems {
-		outOfSync = outOfSync || p.Code == "adguard_out_of_sync"
+		if p.Code == "adguard_out_of_sync" {
+			outOfSync = true
+			// Only the rewrites differ; upstreams are known on one instance only.
+			if p.Why != "rewrites" {
+				t.Errorf("out of sync why = %q, want rewrites", p.Why)
+			}
+		}
 	}
 	if !outOfSync {
 		t.Errorf("out of sync problem missing: %+v", ov.Problems)

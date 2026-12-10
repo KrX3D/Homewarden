@@ -252,8 +252,9 @@ decision is made or changed, update it in the same PR.
   the last 30 results, and a 7-day timeline (monitor outages from results, update and
   backup jobs). Offline devices without an offline alert count as "only sometimes on".
 - Overview sources (internal/api/overview_sources.go) read integration facts:
-  adguard (DNS tile, instances compared by `syncKey` = filter URLs + custom rules,
-  `adguard_out_of_sync` problem), unifi `facts.wan` (Internet tile, from /stat/health),
+  adguard (DNS tile, instances compared by `syncKey` over `syncParts` = fingerprints of
+  filters, rules, rewrites (/rewrite/list), upstreams (/dns_info); `adguard_out_of_sync`
+  problem with the differing part keys in `why`, translated as `ov.adguardPart.*`), unifi `facts.wan` (Internet tile, from /stat/health),
   nginx-proxy-manager (proxy tile, certificates within 30 days into "waiting"),
   proxmox-backup `facts.backupGroups` (per guest newest snapshot + verify state; tile
   and a table on the Backups page, guests matched by external id lxc/ID or qemu/ID),
@@ -365,10 +366,12 @@ Integrations at 0.9.x are beta: written from documentation and tested only again
 fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real systems.
 - Proxmox VE: reads via API (`PVEAPIToken=<tokenid>=<secret>`), installs via SSH
   (`apt-get`, LXCs with `pct exec`), snapshots LXCs before updating (keeps newest 3
-  `homewarden-*`).
+  `homewarden-*`). LXC package lists are refreshed (`apt-get update`) before every check
+  and update (the host has pve-daily-update, containers do not). A failed snapshot is a
+  warning and the update goes on, unless `requireSnapshot` is set.
 - PBS: API (`PBSAPIToken=<tokenid>:<secret>`, colon!), datastore usage, newest backup,
   failed tasks; package updates optional (off for PBS in Docker).
-- UniFi: classic API (/proxy/network on UniFi OS), X-API-KEY or local login (TOKEN cookie + X-CSRF-Token); firmware via `cmd/devmgr upgrade`, gateways last.
+- UniFi: classic API (/proxy/network on UniFi OS), X-API-KEY or local login (TOKEN cookie + X-CSRF-Token); firmware via `cmd/devmgr upgrade`, one device at a time (deepest uplink chain first, gateways last), each waited for up to 15 min until it is online with new firmware; stops at the first that does not come back.
 - DeployDeck: session login (`POST /api/login`, cookie `dd_session`), reads `/api/hosts`
   + `/api/scripts`; update = `POST /api/scripts/{id}/run` (share) or
   `/api/scripts/{installScriptId}/install {computer}` (PC). Tested on a fake only.
@@ -443,6 +446,10 @@ Plain ES5-ish JS (goja), synchronous. Functions, each `(ctx, arg)`:
 - OctoPrint update waits until the Software Update check is idle and the targets are
   current (one forced check after it was busy/restarting); still outdated = job fails.
   Its own backup is skipped when `ctx.device.backupBeforeUpdate` (no second copy on the SD).
+- Docker recreate (update, tag switch) copies the endpoint `MacAddress` for networks
+  with driver macvlan (Unraid br0): since API 1.44 the MAC lives on the endpoint, and
+  without it the container gets a new MAC (DHCP reservation, UniFi alias lost). Bridge
+  MACs are not pinned. Tested with a fake Engine API (`docker_test.go`).
 - Discovered devices are merged into an existing device with the same MAC or address
   (`mergeDiscovered`): MAC filled in, name replaced only if generated (IP, container id)
   or still an untouched scan result in the inbox.
@@ -512,8 +519,9 @@ Compound lines are rejected (`conn.Sudo`); use one `ssh.exec` per command.
   HW_SERVICES_HOST is set.
 - Freshness monitors (internal/monitor/freshness.go), run through `Runner.Exec` (main:
   `conn.Service.Exec` on the monitor's device, SSH or agent, unprivileged, Linux shell
-  only): `backup` {path, pattern, maxAgeHours (26)} = newest file below path (find +
-  stat + awk, recursive) younger than max age; `parity` {maxAgeHours (840)} = last
+  only): `backup` {path, pattern, maxAgeHours (26), minBytes} = newest file below path (find +
+  stat + awk, recursive) younger than max age and, with minBytes, at least that big (the
+  empty flash zip of 2026-11-24); `parity` {maxAgeHours (840)} = last
   finished `check` row of Unraid's /boot/config/parity-checks.log (exit 0, cancelled
   rows skipped, errors > 0 = down; mdResyncPos in /var/local/emhttp/var.ini > 0 =
   running = up). Ages use the device's clock (`date +%s`). Device is required.
