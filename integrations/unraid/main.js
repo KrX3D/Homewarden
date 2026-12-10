@@ -31,11 +31,70 @@ function plgVersion(text) {
   return m ? m[1] : '';
 }
 
+// Prints "file|local version|newest version" per plugin (newest empty when CHECK=0).
+var PLUGINS_SH = 'for p in /boot/config/plugins/*.plg; do [ -f "$p" ] || continue; f=${p##*/}; [ "$f" = unRAIDServer.plg ] && continue; ' +
+  'l=$(sed -n \'s/.*<!ENTITY[[:space:]]*version[[:space:]]*"\\([^"]*\\)".*/\\1/p\' "$p" | head -n 1); ' +
+  '[ -n "$l" ] || l=$(sed -n \'s/.*version="\\([^"]*\\)".*/\\1/p\' "$p" | head -n 1); ' +
+  'r=; [ CHECK = 1 ] && r=$(plugin check "$f" 2>/dev/null | tail -n 1); echo "$f|$l|$r"; done; true';
+
+function parsePlugins(ctx, input) {
+  var out = [];
+  String(input.raw || '').split('\n').forEach(function (l) {
+    var p = l.replace(/\r$/, '').split('|');
+    if (p.length < 3 || !/\.plg$/.test(p[0])) return;
+    out.push({ file: p[0], local: p[1].trim(), remote: p[2].trim() });
+  });
+  return { plugins: out };
+}
+
+// Array and pool disks: errors, disabled, too hot. The limit is Unraid's own: the
+// disk's critical temperature (maxTemp), else the global one for HDDs (max) or SSDs
+// (maxssd) from dynamix.cfg, else 55 C / 70 C. Pure, tested in unraid_test.go.
+function diskFindings(ctx, input) {
+  var disks = parseIni(String(input.disks || ''));
+  var dyn = parseIni(String(input.dynamix || '')).display || {};
+  var problems = [];
+  Object.keys(disks).forEach(function (k) {
+    var d = disks[k];
+    if (typeof d !== 'object' || (!d.device && !d.id)) return; // empty slot
+    var bad = d.status && d.status !== 'DISK_OK' && d.status !== 'DISK_NP' && d.status !== 'DISK_NP_DSBL';
+    var errs = Number(d.numErrors || 0);
+    if (bad || errs > 0) problems.push(k + (bad ? ' ' + d.status : '') + (errs ? ' ' + errs + ' errors' : ''));
+    if (!d.temp || d.temp === '*' || isNaN(Number(d.temp))) return;
+    var ssd = d.rotational === '0';
+    var limit = Number(d.maxTemp) || Number(ssd ? dyn.maxssd : dyn.max) || (ssd ? 70 : 55);
+    if (Number(d.temp) >= limit) problems.push(k + ' ' + d.temp + ' C (limit ' + limit + ')');
+  });
+  return { problems: problems };
+}
+
+// libvirt VMs as "name|state|mac" lines -> discover() entries.
+var VMS_SH = 'command -v virsh >/dev/null || exit 0; virsh list --all --name 2>/dev/null | while IFS= read -r d; do [ -n "$d" ] || continue; ' +
+  's=$(virsh domstate "$d" 2>/dev/null | head -n 1); m=$(virsh domiflist "$d" 2>/dev/null | awk \'NR>2 && $5 {print $5; exit}\'); echo "$d|$s|$m"; done; true';
+
+function parseVMs(ctx, input) {
+  var out = [];
+  String(input.raw || '').split('\n').forEach(function (l) {
+    var p = l.replace(/\r$/, '').split('|');
+    if (p.length < 3 || !p[0]) return;
+    out.push({ externalId: 'vm/' + p[0], name: p[0], host: '', mac: p[2].toLowerCase(), kind: 'generic',
+      state: p[1] === 'running' ? 'running' : 'stopped', group: 'VMs' });
+  });
+  return { vms: out };
+}
+
+// discover(): the VMs on this server (the HA VM, Windows VMs). Containers come from
+// the Docker host device. No address: UniFi and the network scan fill it in by MAC.
+function discover(ctx) {
+  return parseVMs(ctx, { raw: sh(ctx, VMS_SH, 60).stdout }).vms;
+}
+
 function persistKey(ctx) {
   // Unraid 6.9+ restores /boot/config/ssh/root/authorized_keys at boot.
   sh(ctx, 'mkdir -p /boot/config/ssh/root && [ -f /root/.ssh/authorized_keys ] && ' +
     'cat /root/.ssh/authorized_keys /boot/config/ssh/root/authorized_keys 2>/dev/null | sort -u > /tmp/hw_ak && ' +
-    'cp /tmp/hw_ak /boot/config/ssh/root/authorized_keys && rm -f /tmp/hw_ak; true');
+    // Only write the flash when something changed: this runs on every scan.
+    '{ cmp -s /tmp/hw_ak /boot/config/ssh/root/authorized_keys || cp /tmp/hw_ak /boot/config/ssh/root/authorized_keys; }; rm -f /tmp/hw_ak; true');
 }
 
 function detect(ctx) {
@@ -58,17 +117,14 @@ function detect(ctx) {
   }
   comps.push(os);
 
-  var ls = sh(ctx, 'ls /boot/config/plugins/*.plg 2>/dev/null');
-  var plgs = ls.stdout.split('\n').map(function (x) { return x.trim(); }).filter(function (x) { return x && !/unRAIDServer/.test(x); });
-  plgs.forEach(function (path) {
-    var file = path.split('/').pop();
-    var name = file.replace(/\.plg$/, '');
-    var local = plgVersion(sh(ctx, 'cat ' + JSON.stringify(path)).stdout);
-    var c = { id: 'plg:' + file, name: name, group: 'plugin', installed: local, available: '', updateAvailable: false };
-    if (setting(ctx, 'checkPlugins', true)) {
-      var r = sh(ctx, 'plugin check ' + JSON.stringify(file) + ' 2>/dev/null | tail -1', 90);
-      var remote = (r.stdout || '').trim();
-      if (r.code === 0 && remote && remote !== local && /^[0-9a-zA-Z.\-_]+$/.test(remote)) {
+  // One SSH run for all plugins: file|local version|newest version.
+  var raw = sh(ctx, PLUGINS_SH.replace('CHECK', setting(ctx, 'checkPlugins', true) ? '1' : '0'), 900).stdout;
+  var plgs = parsePlugins(ctx, { raw: raw }).plugins;
+  plgs.forEach(function (p) {
+    var file = p.file, local = p.local, remote = p.remote;
+    var c = { id: 'plg:' + file, name: file.replace(/\.plg$/, ''), group: 'plugin', installed: local, available: '', updateAvailable: false };
+    if (remote) {
+      if (remote !== local && /^[0-9a-zA-Z.\-_]+$/.test(remote)) {
         if (!local || ctx.util.compareVersions(remote, local) > 0) {
           c.available = remote;
           c.updateAvailable = true;
@@ -83,16 +139,10 @@ function detect(ctx) {
   var vars = parseIni(sh(ctx, 'cat /var/local/emhttp/var.ini 2>/dev/null').stdout);
   facts.array = vars.mdState || '';
   if (vars.mdResyncPos && vars.mdResyncPos !== '0') facts.parity = 'running (' + (vars.mdResyncAction || 'check') + ')';
-  var disks = parseIni(sh(ctx, 'cat /var/local/emhttp/disks.ini 2>/dev/null').stdout);
-  var problems = [];
-  Object.keys(disks).forEach(function (k) {
-    var d = disks[k];
-    if (!d.device && !d.id) return; // empty slot
-    var bad = d.status && d.status !== 'DISK_OK' && d.status !== 'DISK_NP' && d.status !== 'DISK_NP_DSBL';
-    var errs = Number(d.numErrors || 0);
-    if (bad || errs > 0) problems.push(k + (bad ? ' ' + d.status : '') + (errs ? ' ' + errs + ' errors' : ''));
-    if (d.temp && d.temp !== '*' && Number(d.temp) >= 55) problems.push(k + ' ' + d.temp + ' C');
-  });
+  var problems = diskFindings(ctx, {
+    disks: sh(ctx, 'cat /var/local/emhttp/disks.ini 2>/dev/null').stdout,
+    dynamix: sh(ctx, 'cat /boot/config/plugins/dynamix/dynamix.cfg 2>/dev/null').stdout
+  }).problems;
   if (problems.length) {
     warnings.push('disk_problems');
     facts.disks = problems.join(', ');
@@ -102,7 +152,8 @@ function detect(ctx) {
   if (df) facts.arrayUsed = df;
   if (setting(ctx, 'driftChecks', true)) {
     try {
-      var dr = driftFindings(ctx, { raw: sh(ctx, DRIFT_SH, 90).stdout, ignore: setting(ctx, 'driftIgnore', '') });
+      var dr = driftFindings(ctx, { raw: sh(ctx, DRIFT_SH, 90).stdout, ignore: setting(ctx, 'driftIgnore', ''),
+        dockerImgPercent: Number(setting(ctx, 'dockerImgPercent', 75)) });
       warnings = warnings.concat(dr.warnings);
       if (dr.warnings.length) {
         facts.warningDetails = dr.details;
@@ -131,12 +182,17 @@ var DRIFT_SH = [
   'echo @@shares; for f in /boot/config/shares/*.cfg; do [ -f "$f" ] || continue; n=${f##*/}; n=${n%.cfg}; d=0; [ -d "/mnt/user/$n" ] && d=1; ' +
     'ex=$(grep "^shareExport=" "$f" | cut -d\\" -f2); se=$(grep "^shareSecurity=" "$f" | cut -d\\" -f2); echo "$n|$d|$ex|$se"; done',
   'echo @@autostart; cat /var/lib/docker/unraid-autostart 2>/dev/null',
-  "echo @@docker; ids=$(docker ps -q 2>/dev/null); [ -z \"$ids\" ] || docker inspect --format '{{.Name}}|{{.Config.Image}}|{{if .State.Health}}1{{else}}0{{end}}|{{range .Mounts}}{{.Type}}={{.Source}};{{end}}' $ids 2>/dev/null",
+  'echo @@agents; ls /boot/config/plugins/dynamix/notifications/agents/ 2>/dev/null',
+  'echo @@templates; for f in /boot/config/plugins/dockerMan/templates-user/my-*.xml; do [ -f "$f" ] || continue; sed -n "s:.*<Name>\\(.*\\)</Name>.*:\\1:p" "$f" | head -n 1; done',
+  "echo @@all; docker ps -a --format '{{.Names}}' 2>/dev/null",
+  "echo @@dockerimg; df -P /var/lib/docker 2>/dev/null | awk 'NR==2{print $1, $5}'",
+  "echo @@docker; ids=$(docker ps -q 2>/dev/null); [ -z \"$ids\" ] || docker inspect --format '{{.Name}}|{{.Config.Image}}|{{if .State.Health}}1{{else}}0{{end}}|{{range .Mounts}}{{.Type}}={{.Source}};{{end}}|{{.HostConfig.Privileged}}' $ids 2>/dev/null",
   'true'
 ].join('; ');
 
 // "name" skips every check for that container/share, "name:check" only one
-// (checks: public, cfg, autostart, healthcheck, latest; "flash:public" for the flash).
+// (checks: public, cfg, autostart, healthcheck, latest, privileged, template;
+// "flash:public" for the flash, "notify" for the agent check, "docker.img").
 function parseIgnore(text) {
   var m = {};
   String(text || '').split(/[,\n]/).forEach(function (s) {
@@ -196,9 +252,30 @@ function driftFindings(ctx, input) {
       return /^volume=/.test(m) || /^bind=.*\/appdata(\/|$)/.test(m);
     });
     if (stateful && imageTag(image) === 'latest' && !skip(name, 'latest')) add('latest_tag', name + ' (' + image + ')');
+    if (p[4] === 'true' && !skip(name, 'privileged')) add('privileged', name);
   });
 
-  var order = ['public_flash', 'public_shares', 'smb1_on', 'upnp_on', 'autostart_off', 'no_healthcheck', 'latest_tag', 'stale_share_cfg'];
+  // Enabled notification agents are scripts in agents/ (disabled ones move out of it).
+  if (sec.agents && !sec.agents.some(function (l) { return /\.sh$/.test(l.trim()); }) && !skip('notify', 'agent')) add('no_notify_agent', 'Settings, Notifications');
+
+  // User templates (my-*.xml) of containers that no longer exist. Only while Docker
+  // answers, or every template would look stale.
+  if (sec.templates && sec.all && sec.all.length) {
+    var exists = {};
+    sec.all.forEach(function (n) { exists[n.trim()] = true; });
+    sec.templates.forEach(function (n) {
+      n = n.trim();
+      if (n && !exists[n] && !skip(n, 'template')) add('stale_template', n);
+    });
+  }
+
+  // docker.img (a loop device) filling up; a directory or ZFS dataset is left alone.
+  var limit = input.dockerImgPercent === undefined ? 75 : Number(input.dockerImgPercent);
+  var img = ((sec.dockerimg || [])[0] || '').split(/\s+/);
+  if (limit > 0 && /^\/dev\/loop/.test(img[0] || '') && parseInt(img[1], 10) >= limit && !skip('docker.img', 'full')) add('docker_img_full', parseInt(img[1], 10) + '%');
+
+  var order = ['public_flash', 'public_shares', 'smb1_on', 'upnp_on', 'autostart_off', 'no_healthcheck', 'latest_tag', 'stale_share_cfg',
+    'privileged', 'no_notify_agent', 'stale_template', 'docker_img_full'];
   var out = { warnings: [], details: {} };
   order.forEach(function (code) {
     var l = found[code];
