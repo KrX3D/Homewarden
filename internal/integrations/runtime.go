@@ -30,6 +30,8 @@ type Host struct {
 	St    *store.Store
 	Vault *vault.Vault
 	Conn  *conn.Service
+	// Exec, when set, answers ssh.exec instead of SSH or the agent (tests).
+	Exec func(cmd string, sudo bool) (stdout string, code int)
 }
 
 // Settings returns the integration settings stored in a device's config.
@@ -265,6 +267,10 @@ func (c *call) sshExec(cmd string, opts *execOpts) map[string]any {
 	}
 	if opts == nil {
 		opts = &execOpts{}
+	}
+	if c.host.Exec != nil {
+		out, code := c.host.Exec(cmd, opts.Sudo)
+		return map[string]any{"stdout": out, "stderr": "", "code": code}
 	}
 	if conn.UsesAgent(c.dev) {
 		timeout := time.Duration(opts.Timeout) * time.Second

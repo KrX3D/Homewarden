@@ -365,7 +365,9 @@ Integrations at 0.9.x are beta: written from documentation and tested only again
 fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real systems.
 - Proxmox VE: reads via API (`PVEAPIToken=<tokenid>=<secret>`), installs via SSH
   (`apt-get`, LXCs with `pct exec`), snapshots LXCs before updating (keeps newest 3
-  `homewarden-*`).
+  `homewarden-*`). LXC package lists are refreshed (`apt-get update`) before every check
+  and update (the host has pve-daily-update, containers do not). A failed snapshot is a
+  warning and the update goes on, unless `requireSnapshot` is set.
 - PBS: API (`PBSAPIToken=<tokenid>:<secret>`, colon!), datastore usage, newest backup,
   failed tasks; package updates optional (off for PBS in Docker).
 - UniFi: classic API (/proxy/network on UniFi OS), X-API-KEY or local login (TOKEN cookie + X-CSRF-Token); firmware via `cmd/devmgr upgrade`, one device at a time (deepest uplink chain first, gateways last), each waited for up to 15 min until it is online with new firmware; stops at the first that does not come back.
