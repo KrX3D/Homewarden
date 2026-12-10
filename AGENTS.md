@@ -165,6 +165,8 @@ decision is made or changed, update it in the same PR.
   \`/api/settings/api\`) rejects every Bearer request with 403 \`api_disabled\` when off;
   sessions, agents and push are unaffected. Tokens can be \`read_only\` (migration 13):
   anything but GET/HEAD gets 403 \`read_only_token\`.
+- Docker discover reports host (and MAC on macvlan) for containers on macvlan/ipvlan
+  networks (Unraid br0), so they combine with their UniFi client entry.
 - Cross-integration duplicates in the inbox (UniFi client + Proxmox/Docker guest):
   the guest entry stays, the client-list copy (the one carrying \`network\`) is deleted,
   and a chosen name (UniFi alias) moves to the kept entry. Added devices are never merged.

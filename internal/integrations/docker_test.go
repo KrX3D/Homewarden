@@ -37,6 +37,15 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				"br0": map[string]any{"IPAMConfig": map[string]any{"IPv4Address": "192.168.90.76"}, "MacAddress": "02:42:c0:a8:5a:4c", "Aliases": []string{"aaaaaaaaaaaa"}},
 			}},
 		})
+	case r.Method == "GET" && p == "/containers/json":
+		send([]any{
+			map[string]any{"Id": "aaaaaaaaaaaaaaaa", "Names": []string{"/wled-backup"}, "State": "running", "NetworkSettings": map[string]any{"Networks": map[string]any{
+				"br0": map[string]any{"IPAddress": "192.168.90.76", "MacAddress": "02:42:C0:A8:5A:4C"}}}},
+			map[string]any{"Id": "cccccccccccccccc", "Names": []string{"/redis"}, "State": "exited", "NetworkSettings": map[string]any{"Networks": map[string]any{
+				"bridge": map[string]any{"IPAddress": "172.17.0.5", "MacAddress": "02:42:ac:11:00:05"}}}},
+		})
+	case r.Method == "GET" && p == "/networks":
+		send([]any{map[string]any{"Name": "br0", "Driver": f.driver}, map[string]any{"Name": "bridge", "Driver": "bridge"}})
 	case r.Method == "POST" && p == "/images/create":
 		send(map[string]any{"status": "Downloaded newer image"})
 	case r.Method == "GET" && p == "/images/ghcr.io/x/wled-backup:latest/json":
@@ -106,5 +115,27 @@ func TestDockerRecreateBridgeMACNotPinned(t *testing.T) {
 	}
 	if got := createdMAC(f); got != nil {
 		t.Fatalf("endpoint MacAddress = %v, want none on a bridge network", got)
+	}
+}
+
+// Containers on br0 report their LAN address (and MAC on macvlan) so they combine with
+// the UniFi client of the same container; bridge addresses stay internal.
+func TestDockerDiscoverLANAddress(t *testing.T) {
+	for _, tc := range []struct{ driver, want string }{
+		{"macvlan", `[{"externalId":"wled-backup","host":"192.168.90.76","kind":"generic","mac":"02:42:c0:a8:5a:4c","name":"wled-backup","state":"running"},{"externalId":"redis","host":"","kind":"generic","name":"redis","state":"stopped"}]`},
+		{"ipvlan", `[{"externalId":"wled-backup","host":"192.168.90.76","kind":"generic","name":"wled-backup","state":"running"},{"externalId":"redis","host":"","kind":"generic","name":"redis","state":"stopped"}]`},
+	} {
+		srv := httptest.NewServer(&fakeDocker{driver: tc.driver})
+		out, err := runDocker(t, srv, "discover", nil)
+		srv.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []map[string]any
+		json.Unmarshal(out, &got)
+		norm, _ := json.Marshal(got)
+		if string(norm) != tc.want {
+			t.Fatalf("%s: %s", tc.driver, norm)
+		}
 	}
 }

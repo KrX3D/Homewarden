@@ -214,10 +214,32 @@ function detect(ctx) {
   };
 }
 
+// Networks whose containers get their own LAN address (macvlan/ipvlan, Unraid's br0).
+function lanNetworks(ctx) {
+  var r = ctx.docker.request('GET', '/networks');
+  var out = {};
+  if (r.status === 200) (r.json || []).forEach(function (n) {
+    if (n.Driver === 'macvlan' || n.Driver === 'ipvlan') out[n.Name] = n.Driver;
+  });
+  return out;
+}
+
+// discover(): containers, with address and MAC when they sit on a LAN network, so the
+// entry combines with the same container seen by UniFi or a network scan.
 function discover(ctx) {
+  var lan = lanNetworks(ctx);
   return containers(ctx).map(function (c) {
     var name = (c.Names[0] || c.Id).replace(/^\//, '');
-    return { externalId: name, name: name, host: '', kind: 'generic', state: c.State === 'running' ? 'running' : 'stopped' };
+    var out = { externalId: name, name: name, host: '', kind: 'generic', state: c.State === 'running' ? 'running' : 'stopped' };
+    var nets = (c.NetworkSettings && c.NetworkSettings.Networks) || {};
+    Object.keys(nets).forEach(function (n) {
+      var e = nets[n] || {};
+      var ip = e.IPAddress || (e.IPAMConfig && e.IPAMConfig.IPv4Address) || '';
+      if (!lan[n] || !ip || out.host) return;
+      out.host = ip;
+      if (lan[n] === 'macvlan' && e.MacAddress) out.mac = e.MacAddress.toLowerCase();
+    });
+    return out;
   });
 }
 
