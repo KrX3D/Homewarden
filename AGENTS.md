@@ -397,6 +397,18 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   (public, cfg, autostart, healthcheck, latest; flash:public). Names go to
   `facts.warningDetails[code]`, shown under the warning on the device card, as `why` on
   the Overview problem and in the notification body. Not yet run on the real server.
+- Unraid 0.12.0: more drift codes, same `DRIFT_SH` run: privileged (5th docker field
+  `.HostConfig.Privileged`), no_notify_agent (no *.sh in
+  /boot/config/plugins/dynamix/notifications/agents; ignore "notify"), stale_template
+  (templates-user/my-*.xml `<Name>` without a container in `docker ps -a`; only while
+  Docker lists containers), docker_img_full (/var/lib/docker on a /dev/loop at or above
+  setting `dockerImgPercent`, default 75; ignore "docker.img"). Disk temperatures use
+  Unraid's limits (`diskFindings`: disks.ini `maxTemp`, else dynamix.cfg [display]
+  `max`/`maxssd` by `rotational`, else 55/70 C). Plugins are read and checked in one SSH
+  run (`PLUGINS_SH`/`parsePlugins`). `discover` lists libvirt VMs (`VMS_SH`/`parseVMs`,
+  externalId `vm/<name>`, MAC from domiflist, no address). persistKey writes the flash
+  only when the merged authorized_keys differs. Key names in disks.ini/dynamix.cfg and the
+  agents folder are from Unraid docs/memory, not yet checked on the real server.
 - `ssh.exec` with `sudo: true` adds no sudo when the SSH user is root. The sudo prefix
   only covers one command, so `conn.Sudo` rejects privileged lines with an unquoted
   `;`, `&&`, `||`, `|`, `&`, newline, `$(` or backtick (redirections like `2>&1` are
