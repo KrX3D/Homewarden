@@ -40,6 +40,12 @@ AdGuard-Home 10
 
 func runUnraidDrift(t *testing.T, raw, ignore string) map[string]any {
 	t.Helper()
+	return runUnraidFn(t, "driftFindings", map[string]any{"raw": raw, "ignore": ignore})
+}
+
+// runUnraidFn calls one of the unraid script's pure functions with arg.
+func runUnraidFn(t *testing.T, fn string, arg any) map[string]any {
+	t.Helper()
 	dir := t.TempDir()
 	st, err := store.Open(filepath.Join(dir, "t.db"))
 	if err != nil {
@@ -52,8 +58,7 @@ func runUnraidDrift(t *testing.T, raw, ignore string) map[string]any {
 		t.Fatal(err)
 	}
 	h := &Host{St: st}
-	out, err := h.Call(context.Background(), in, store.Device{ID: 1, Name: "nas", Config: json.RawMessage(`{}`)}, "driftFindings",
-		map[string]any{"raw": raw, "ignore": ignore}, func(l string) { t.Log(l) })
+	out, err := h.Call(context.Background(), in, store.Device{ID: 1, Name: "nas", Config: json.RawMessage(`{}`)}, fn, arg, func(l string) { t.Log(l) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,5 +100,104 @@ func TestUnraidDriftIgnoreAndClean(t *testing.T) {
 	clean := "@@flash\nflashExport=\"e\"\nflashSecurity=\"private\"\n@@ident\nUSE_NETBIOS=\"no\"\nUSE_UPNP=\"no\"\n@@user\n@@shares\nold|0|e|private\n@@autostart\n@@docker\n"
 	if w := runUnraidDrift(t, clean, "")["warnings"].([]any); len(w) != 0 {
 		t.Fatalf("want no warnings, got %v", w)
+	}
+}
+
+// Checks added for the homelab audit leftovers: privileged containers, no notification
+// agent, templates without a container, docker.img filling up.
+const unraidDriftRawNew = `@@docker
+/AdGuard-Home|adguard/adguardhome:v0.107.55|1|bind=/mnt/user/appdata/adguard;|true
+/wled-backup|ghcr.io/x/wled-backup:1.0|1|bind=/mnt/user/appdata/wled;|true
+/Gitea|gitea/gitea:1.22|1|bind=/mnt/user/appdata/gitea;|false
+@@autostart
+AdGuard-Home
+wled-backup
+Gitea
+@@agents
+@@templates
+AdGuard-Home
+Gitea
+old-plex
+Homematic
+@@all
+AdGuard-Home
+wled-backup
+Gitea
+@@dockerimg
+/dev/loop2 78%
+`
+
+func TestUnraidDriftNewChecks(t *testing.T) {
+	res := runUnraidFn(t, "driftFindings", map[string]any{"raw": unraidDriftRawNew, "dockerImgPercent": 75})
+	want := map[string]any{
+		"privileged":      "AdGuard-Home, wled-backup",
+		"no_notify_agent": "Settings, Notifications",
+		"stale_template":  "Homematic, old-plex",
+		"docker_img_full": "78%",
+	}
+	if !reflect.DeepEqual(res["details"], want) {
+		t.Fatalf("details:\n got %v\nwant %v", res["details"], want)
+	}
+	res = runUnraidFn(t, "driftFindings", map[string]any{"raw": unraidDriftRawNew + "@@agents\nTelegram.sh\n", "dockerImgPercent": 80,
+		"ignore": "wled-backup:privileged, old-plex:template, homematic"})
+	want = map[string]any{"privileged": "AdGuard-Home"}
+	if !reflect.DeepEqual(res["details"], want) {
+		t.Fatalf("with agent, higher limit and ignores:\n got %v\nwant %v", res["details"], want)
+	}
+}
+
+// Temperatures use Unraid's own limits: per disk, else the global HDD/SSD values.
+func TestUnraidDiskFindings(t *testing.T) {
+	disks := `["parity"]
+name="parity"
+device="sdb"
+status="DISK_OK"
+rotational="1"
+temp="52"
+["cache"]
+name="cache"
+device="nvme0n1"
+status="DISK_OK"
+rotational="0"
+temp="62"
+["disk1"]
+name="disk1"
+device="sdc"
+status="DISK_OK"
+rotational="1"
+temp="47"
+maxTemp="46"
+["disk2"]
+name="disk2"
+device="sdd"
+status="DISK_DSBL"
+numErrors="3"
+temp="*"
+`
+	dyn := "[display]\nhot=\"45\"\nmax=\"55\"\nhotssd=\"60\"\nmaxssd=\"70\"\n"
+	res := runUnraidFn(t, "diskFindings", map[string]any{"disks": disks, "dynamix": dyn})
+	if got, want := res["problems"], []any{"disk1 47 C (limit 46)", "disk2 DISK_DSBL 3 errors"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("problems %v, want %v", got, want)
+	}
+	// Without dynamix.cfg: 55 C for disks, 70 C for SSDs/NVMe; disk1 keeps its own limit.
+	res = runUnraidFn(t, "diskFindings", map[string]any{"disks": disks, "dynamix": ""})
+	if got, want := res["problems"], []any{"disk1 47 C (limit 46)", "disk2 DISK_DSBL 3 errors"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("defaults: problems %v, want %v", got, want)
+	}
+}
+
+func TestUnraidParsePluginsAndVMs(t *testing.T) {
+	res := runUnraidFn(t, "parsePlugins", map[string]any{"raw": "ca.backup2.plg|2024.03.01|2024.11.20\nunassigned.devices.plg|2024.11.01|2024.11.01\nbroken.plg||\n"})
+	got, _ := json.Marshal(res["plugins"])
+	want := `[{"file":"ca.backup2.plg","local":"2024.03.01","remote":"2024.11.20"},{"file":"unassigned.devices.plg","local":"2024.11.01","remote":"2024.11.01"},{"file":"broken.plg","local":"","remote":""}]`
+	if string(got) != want {
+		t.Fatalf("plugins %s", got)
+	}
+	vms := runUnraidFn(t, "parseVMs", map[string]any{"raw": "Home Assistant|running|52:54:00:aa:bb:cc\nWin 11|shut off|\n"})
+	var wantVMs any
+	json.Unmarshal([]byte(`[{"externalId":"vm/Home Assistant","name":"Home Assistant","host":"","mac":"52:54:00:aa:bb:cc","kind":"generic","state":"running","group":"VMs"},`+
+		`{"externalId":"vm/Win 11","name":"Win 11","host":"","mac":"","kind":"generic","state":"stopped","group":"VMs"}]`), &wantVMs)
+	if !reflect.DeepEqual(vms["vms"], wantVMs) {
+		t.Fatalf("vms %v", vms["vms"])
 	}
 }

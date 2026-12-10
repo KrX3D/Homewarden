@@ -77,6 +77,8 @@ func (s *Software) integration(d store.Device) (*integrations.Integration, error
 type ScanParams struct {
 	// ThenUpdate starts an update after a successful scan: "security" or "all".
 	ThenUpdate string `json:"thenUpdate,omitempty"`
+	// Fresh asks detect() to skip caches (a user started the scan and waits for it).
+	Fresh bool `json:"fresh,omitempty"`
 }
 
 // EnqueueScan queues a scan unless one is already queued or running for the device.
@@ -86,11 +88,22 @@ func (s *Software) EnqueueScan(ctx context.Context, d store.Device, by string) (
 
 // EnqueueScanThen queues a scan that is followed by an update of the given scope.
 func (s *Software) EnqueueScanThen(ctx context.Context, d store.Device, by, thenUpdate string) (store.Job, error) {
+	return s.enqueueScan(ctx, d, by, ScanParams{ThenUpdate: thenUpdate})
+}
+
+// EnqueueFreshScan queues a scan a user started: detect() gets {fresh: true} and may
+// skip caches (e.g. OctoPrint asks GitHub again instead of using its cached check).
+func (s *Software) EnqueueFreshScan(ctx context.Context, d store.Device, by string) (store.Job, error) {
+	return s.enqueueScan(ctx, d, by, ScanParams{Fresh: true})
+}
+
+func (s *Software) enqueueScan(ctx context.Context, d store.Device, by string, p ScanParams) (store.Job, error) {
+	thenUpdate := p.ThenUpdate
 	if last, err := s.St.LastJob(ctx, d.ID, "scan"); err == nil && (last.Status == store.JobQueued || last.Status == store.JobRunning) && thenUpdate == "" {
 		return last, nil
 	}
 	id := d.ID
-	b, _ := json.Marshal(ScanParams{ThenUpdate: thenUpdate})
+	b, _ := json.Marshal(p)
 	return s.Runner.Enqueue(ctx, store.Job{Type: "scan", DeviceID: &id, DeviceName: d.Name, Title: "Scan " + d.Name, CreatedBy: by, Params: b})
 }
 
@@ -147,15 +160,15 @@ func (s *Software) scan(ctx context.Context, run *Run) (string, any, error) {
 		return store.JobFailed, nil, err
 	}
 	run.Log("Scanning %s with %s %s", d.Name, in.ID, in.Version)
-	res, err := s.detect(ctx, run, in, d)
+	var sp ScanParams
+	_ = run.Params(&sp)
+	res, err := s.detect(ctx, run, in, d, sp.Fresh)
 	s.stateFromScan(ctx, d, err == nil)
 	if err != nil {
 		_ = s.St.SetFacts(ctx, d.ID, nil, err.Error())
 		s.Events.Publish("device.software", map[string]int64{"id": d.ID})
 		return store.JobFailed, nil, err
 	}
-	var sp ScanParams
-	_ = run.Params(&sp)
 	scope := sp.ThenUpdate
 	if scope == "" && run.Job.CreatedBy != "policy" {
 		if p := DevicePolicy(d); p.Mode == "auto" {
@@ -176,8 +189,9 @@ func (s *Software) scan(ctx context.Context, run *Run) (string, any, error) {
 }
 
 // detect runs detect() and stores components and facts. Returns a summary.
-func (s *Software) detect(ctx context.Context, run *Run, in *integrations.Integration, d store.Device) (map[string]int, error) {
-	raw, err := s.Host.Call(ctx, in, d, "detect", nil, func(l string) { run.Log("%s", l) })
+// fresh is passed to detect() as {fresh}: skip caches because someone waits for it.
+func (s *Software) detect(ctx context.Context, run *Run, in *integrations.Integration, d store.Device, fresh bool) (map[string]int, error) {
+	raw, err := s.Host.Call(ctx, in, d, "detect", map[string]any{"fresh": fresh}, func(l string) { run.Log("%s", l) })
 	if err != nil {
 		return nil, err
 	}
@@ -498,11 +512,11 @@ func (s *Software) update(ctx context.Context, run *Run) (string, any, error) {
 	raw, err := s.Host.Call(ctx, in, d, "update", p.Components, func(l string) { run.Log("%s", l) })
 	if err != nil {
 		run.Log("Update failed. Scanning again to show the current state.")
-		_, _ = s.detect(ctx, run, in, d)
+		_, _ = s.detect(ctx, run, in, d, true)
 		return store.JobFailed, nil, err
 	}
 	run.Log("Update finished. Scanning again.")
-	summary, err := s.detect(ctx, run, in, d)
+	summary, err := s.detect(ctx, run, in, d, true)
 	if err != nil {
 		run.Log("Rescan failed: %v", err)
 	} else {

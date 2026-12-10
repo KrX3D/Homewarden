@@ -401,6 +401,18 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   (public, cfg, autostart, healthcheck, latest; flash:public). Names go to
   `facts.warningDetails[code]`, shown under the warning on the device card, as `why` on
   the Overview problem and in the notification body. Not yet run on the real server.
+- Unraid 0.12.0: more drift codes, same `DRIFT_SH` run: privileged (5th docker field
+  `.HostConfig.Privileged`), no_notify_agent (no *.sh in
+  /boot/config/plugins/dynamix/notifications/agents; ignore "notify"), stale_template
+  (templates-user/my-*.xml `<Name>` without a container in `docker ps -a`; only while
+  Docker lists containers), docker_img_full (/var/lib/docker on a /dev/loop at or above
+  setting `dockerImgPercent`, default 75; ignore "docker.img"). Disk temperatures use
+  Unraid's limits (`diskFindings`: disks.ini `maxTemp`, else dynamix.cfg [display]
+  `max`/`maxssd` by `rotational`, else 55/70 C). Plugins are read and checked in one SSH
+  run (`PLUGINS_SH`/`parsePlugins`). `discover` lists libvirt VMs (`VMS_SH`/`parseVMs`,
+  externalId `vm/<name>`, MAC from domiflist, no address). persistKey writes the flash
+  only when the merged authorized_keys differs. Key names in disks.ini/dynamix.cfg and the
+  agents folder are from Unraid docs/memory, not yet checked on the real server.
 - `ssh.exec` with `sudo: true` adds no sudo when the SSH user is root. The sudo prefix
   only covers one command, so `conn.Sudo` rejects privileged lines with an unquoted
   `;`, `&&`, `||`, `|`, `&`, newline, `$(` or backtick (redirections like `2>&1` are
@@ -423,7 +435,7 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
 ### Integration contract (main.js)
 
 Plain ES5-ish JS (goja), synchronous. Functions, each `(ctx, arg)`:
-- `detect(ctx)` -> `{facts: {...}, components: [{id, name, group, installed,
+- `detect(ctx, {fresh})` -> `{facts: {...}, components: [{id, name, group, installed,
   available, updateAvailable?, security?, updatable?, meta?}]}`. `group`: os, package,
   container, image, app, plugin, action. `meta.warning`: reboots | restarts-services |
   restarts-host | restarts-container | self (UI shows a pill). `meta.changelog`: URL.
@@ -444,6 +456,13 @@ Plain ES5-ish JS (goja), synchronous. Functions, each `(ctx, arg)`:
 - Manifest `ports`: [{target device|internet|homewarden, proto, port, note}] shown in
   the Integration card and Settings, Network (keep in sync with README "Network and
   firewall").
+- linux-apt: reboot pending = /var/run/reboot-required OR a newer kernel of the running
+  flavour in /lib/modules (`kernelReboot`, flavour = last "-" part: amd64, v8, 2712;
+  plain Debian/Raspberry Pi OS have no reboot-required file). Kernel packages get the
+  `needs-reboot` pill.
+- OctoPrint update waits until the Software Update check is idle and the targets are
+  current (one forced check after it was busy/restarting); still outdated = job fails.
+  Its own backup is skipped when `ctx.device.backupBeforeUpdate` (no second copy on the SD).
 - Docker recreate (update, tag switch) copies the endpoint `MacAddress` for networks
   with driver macvlan (Unraid br0): since API 1.44 the MAC lives on the endpoint, and
   without it the container gets a new MAC (DHCP reservation, UniFi alias lost). Bridge
@@ -453,7 +472,9 @@ Plain ES5-ish JS (goja), synchronous. Functions, each `(ctx, arg)`:
   or still an untouched scan result in the inbox.
 - `discover(ctx)` (capability `discover`) -> `[{externalId, name, host, kind, state:
   running|stopped, group, presence?}]`; new ones land in the inbox as children.
-ctx: `device`, `settings`, `log()`, `sleep(ms)`, `now()`, `secret(settingKey)` ->
+`fresh` is true for scans a user started and the rescan after an update (skip caches;
+OctoPrint forces its update check only then). ctx: `device` ({id, name, host, kind,
+backupBeforeUpdate = the core backs up inside update jobs}), `settings`, `log()`, `sleep(ms)`, `now()`, `secret(settingKey)` ->
 `{username, secret, type}`, `util.compareVersions`, `ssh.exec(cmd, {sudo, timeout,
 stdin})` -> `{stdout, stderr, code}`, `http.request({method, url, headers, body,
 timeout, insecure})` -> `{status, headers, body, json}`, `docker.request(method, path,
