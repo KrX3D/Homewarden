@@ -60,10 +60,13 @@ function aptDetect(ctx) {
   return out;
 }
 
-function detect(ctx) {
+// arg.fresh (manual scan, rescan after an update): ask GitHub/PyPI again. Otherwise
+// OctoPrint's own cache answers, so automatic scans do not make the Pi query every
+// plugin's source each time.
+function detect(ctx, arg) {
   var ver = api(ctx, 'GET', '/api/version').json || {};
   var comps = [];
-  var su = api(ctx, 'GET', '/plugin/softwareupdate/check?force=true', null, true);
+  var su = api(ctx, 'GET', '/plugin/softwareupdate/check' + (arg && arg.fresh ? '?force=true' : ''), null, true);
   if (su.status === 200 && su.json && su.json.information) {
     var info = su.json.information;
     Object.keys(info).forEach(function (key) {
@@ -118,18 +121,36 @@ function detect(ctx) {
   return { facts: facts, components: comps };
 }
 
-function waitForOctoPrint(ctx, minutes) {
-  // OctoPrint restarts after updating; wait until the API answers again.
+// Targets of the list that the check still reports as outdated.
+function stillOutdated(ctx, targets, force) {
+  var r = api(ctx, 'GET', '/plugin/softwareupdate/check?check=' + encodeURIComponent(targets.join(',')) + (force ? '&force=true' : ''), null, true);
+  if (r.status !== 200 || !r.json) return null;
+  var info = r.json.information || {};
+  return { busy: !!r.json.busy, left: targets.filter(function (t) { return info[t] && info[t].updateAvailable; }) };
+}
+
+// Waits until OctoPrint has really finished: while pip runs the old server still
+// answers, so "the API answers" alone says nothing. Done = not busy and the targets
+// no longer outdated. Once it was busy or restarted and is idle again with targets
+// left, one forced check decides (the cached answer may be from before the update).
+// Returns the targets that are still outdated, or null on timeout.
+function waitForUpdate(ctx, targets, minutes) {
   var until = ctx.now() + minutes * 60;
-  ctx.sleep(10000);
+  var started = false;
+  ctx.sleep(5000);
   while (ctx.now() < until) {
-    try {
-      var r = api(ctx, 'GET', '/api/version', null, true);
-      if (r.status === 200) return true;
-    } catch (e) { /* still restarting */ }
+    var s = null;
+    try { s = stillOutdated(ctx, targets, false); } catch (e) { /* restarting */ }
+    if (!s) { started = true; ctx.sleep(5000); continue; }
+    if (s.busy) { started = true; ctx.sleep(5000); continue; }
+    if (!s.left.length) return [];
+    if (started) {
+      var f = stillOutdated(ctx, targets, true);
+      return f ? f.left : s.left;
+    }
     ctx.sleep(5000);
   }
-  return false;
+  return null;
 }
 
 function backupNow(ctx) {
@@ -178,7 +199,10 @@ function update(ctx, ids) {
   var pkgs = ids.filter(function (i) { return i.indexOf('pkg:') === 0; }).map(function (i) { return i.slice(4); });
   pkgs.forEach(function (n) { if (!/^[a-z0-9][a-z0-9+.\-:]*$/.test(n)) throw new Error('Unexpected package name: ' + n); });
 
-  if ((targets.length || os || pkgs.length) && setting(ctx, 'backupBeforeUpdate', true)) {
+  // The core's backup-before-update (Backups card) already copies a backup to a share
+  // inside this job; a second one on the Pi would only fill its SD card.
+  if (ctx.device.backupBeforeUpdate) ctx.log('Backup before update is done by Homewarden (Backups card); skipping the extra one on the Pi.');
+  else if ((targets.length || os || pkgs.length) && setting(ctx, 'backupBeforeUpdate', true)) {
     ctx.log('Creating an OctoPrint backup first.');
     var b = backupNow(ctx);
     ctx.log('Backup ' + b.name + ' created.');
@@ -188,9 +212,11 @@ function update(ctx, ids) {
     ctx.log('Updating via OctoPrint: ' + targets.join(', '));
     var r = api(ctx, 'POST', '/plugin/softwareupdate/update', { targets: targets });
     if (r.status >= 400) throw new Error('OctoPrint did not start the update: HTTP ' + r.status);
-    ctx.log('OctoPrint is installing; waiting for it to come back.');
-    if (!waitForOctoPrint(ctx, 15)) throw new Error('OctoPrint did not come back within 15 minutes. Check the Pi.');
-    ctx.log('OctoPrint is back.');
+    ctx.log('OctoPrint is installing; waiting until it has finished and restarted.');
+    var left = waitForUpdate(ctx, targets, 20);
+    if (left === null) throw new Error('OctoPrint did not finish the update within 20 minutes. Check the Pi.');
+    if (left.length) throw new Error('OctoPrint finished, but these are still outdated: ' + left.join(', ') + '. See OctoPrint, Settings, Software Update, and its log.');
+    ctx.log('OctoPrint finished the update.');
   }
 
   if (os || pkgs.length) {
