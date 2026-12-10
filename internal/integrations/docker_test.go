@@ -20,6 +20,7 @@ type fakeDocker struct {
 	mu      sync.Mutex
 	created map[string]any
 	driver  string
+	removed []string // images deleted
 }
 
 func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -59,6 +60,9 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		send(map[string]any{"Id": "bbbbbbbbbbbbbbbb"})
 	case r.Method == "GET" && p == "/containers/bbbbbbbbbbbbbbbb/json":
 		send(map[string]any{"State": map[string]any{"Running": true}})
+	case r.Method == "DELETE" && strings.HasPrefix(p, "/images/"):
+		f.removed = append(f.removed, strings.TrimPrefix(p, "/images/"))
+		send([]any{map[string]any{"Deleted": strings.TrimPrefix(p, "/images/")}})
 	case r.Method == "POST" || r.Method == "DELETE":
 		w.WriteHeader(204)
 	default:
@@ -137,5 +141,18 @@ func TestDockerDiscoverLANAddress(t *testing.T) {
 		if string(norm) != tc.want {
 			t.Fatalf("%s: %s", tc.driver, norm)
 		}
+	}
+}
+
+// After an update the previous (now untagged) image is deleted, like Unraid does.
+func TestDockerUpdateRemovesPreviousImage(t *testing.T) {
+	f := &fakeDocker{driver: "macvlan"}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	if _, err := runDocker(t, srv, "update", []string{"ctr:wled-backup"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.removed) != 1 || f.removed[0] != "sha256:old" {
+		t.Fatalf("removed images: %v", f.removed)
 	}
 }

@@ -424,6 +424,10 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   externalId `vm/<name>`, MAC from domiflist, no address). persistKey writes the flash
   only when the merged authorized_keys differs. Key names in disks.ini/dynamix.cfg and the
   agents folder are from Unraid docs/memory, not yet checked on the real server.
+- Unraid 0.12.1 `syncDockerStatus` (default on): Unraid keeps the digest it pulled last as
+  `local` in /var/lib/docker/unraid-update-status.json and never re-reads it, so containers
+  updated outside Unraid show "update ready" forever. Each detect sets `local` to the
+  image's current repo digest (`statusFixes`, pure + tested) and rewrites the file.
 - `ssh.exec` with `sudo: true` adds no sudo when the SSH user is root. The sudo prefix
   only covers one command, so `conn.Sudo` rejects privileged lines with an unquoted
   `;`, `&&`, `||`, `|`, `&`, newline, `$(` or backtick (redirections like `2>&1` are
@@ -478,6 +482,8 @@ Plain ES5-ish JS (goja), synchronous. Functions, each `(ctx, arg)`:
   with driver macvlan (Unraid br0): since API 1.44 the MAC lives on the endpoint, and
   without it the container gets a new MAC (DHCP reservation, UniFi alias lost). Bridge
   MACs are not pinned. Tested with a fake Engine API (`docker_test.go`).
+  After an update the previous (untagged) image is deleted like Unraid does (setting
+  `removeOldImage`, default on; kept with the safety net's old container; 409 = in use).
 - Discovered devices are merged into an existing device with the same MAC or address
   (`mergeDiscovered`): MAC filled in, name replaced only if generated (IP, container id)
   or still an untouched scan result in the inbox.

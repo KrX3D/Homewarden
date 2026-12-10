@@ -1,6 +1,6 @@
 {
   "id": "docker",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "minCore": "0.1.0",
   "name": {
     "en": "Docker host",
@@ -103,8 +103,21 @@
         "de": "Mit Sicherheitsnetz: alten Container löschen, sobald der neue läuft"
       },
       "help": {
-        "en": "Off keeps it stopped as <name>-hw-old. The old image is kept in both cases until cleaned up.",
-        "de": "Aus behält ihn gestoppt als <name>-hw-old. Das alte Image bleibt in beiden Fällen, bis es aufgeräumt wird."
+        "en": "Off keeps it stopped as <name>-hw-old (and its image).",
+        "de": "Aus behält ihn gestoppt als <name>-hw-old (samt Image)."
+      }
+    },
+    {
+      "key": "removeOldImage",
+      "type": "bool",
+      "default": true,
+      "label": {
+        "en": "Delete the previous image after an update",
+        "de": "Vorheriges Image nach einem Update löschen"
+      },
+      "help": {
+        "en": "Like Unraid's own update. Off keeps it until you run Unused images. Never deleted while a container still uses it.",
+        "de": "Wie Unraids eigenes Update. Aus behält es, bis du Unbenutzte Images ausführst. Wird nie gelöscht, solange ein Container es noch nutzt."
       }
     },
     {

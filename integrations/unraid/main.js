@@ -163,6 +163,13 @@ function detect(ctx) {
       ctx.log('Config drift checks failed: ' + e);
     }
   }
+  if (setting(ctx, 'syncDockerStatus', true)) {
+    try {
+      syncDockerStatus(ctx);
+    } catch (e) {
+      ctx.log('Docker update status not synced: ' + e);
+    }
+  }
   if (warnings.length) facts.warnings = warnings;
   ctx.log('Unraid ' + version + ', ' + plgs.length + ' plugins, array ' + facts.array + '.');
   return { facts: facts, components: comps };
@@ -373,4 +380,54 @@ function metrics(ctx, opts) {
   var m = parseMetrics(r.stdout);
   if (opts && opts.smart) m.smart = readSmart(ctx);
   return m;
+}
+
+// ---- Unraid's Docker update status
+//
+// Unraid remembers the image digest it pulled last ("local") in
+// /var/lib/docker/unraid-update-status.json and never re-reads it, so a container
+// updated by anything else (Homewarden's Docker integration, Watchtower) shows
+// "update ready" forever, even after "Check for updates". This sets "local" to the
+// digest the image really has now, exactly what Unraid writes after its own update.
+
+var STATUS_FILE = '/var/lib/docker/unraid-update-status.json';
+var STATUS_SH = [
+  '[ -f ' + STATUS_FILE + ' ] || exit 0',
+  'echo @@file; cat ' + STATUS_FILE,
+  "echo; echo @@digests; docker image ls --digests --format '{{.Repository}}:{{.Tag}}|{{.Digest}}' 2>/dev/null"
+].join('; ');
+
+// statusFixes({raw}) -> {changed: [image], json: new file content or ''}. Pure.
+function statusFixes(ctx, input) {
+  var sec = {}, cur = null;
+  (input.raw || '').split('\n').forEach(function (l) {
+    var m = /^@@(\w+)$/.exec(l.trim());
+    if (m) { cur = m[1]; sec[cur] = []; return; }
+    if (cur) sec[cur].push(l);
+  });
+  var status;
+  try { status = JSON.parse((sec.file || []).join('\n')); } catch (e) { return { changed: [], json: '' }; }
+  if (!status || typeof status !== 'object') return { changed: [], json: '' };
+  var digest = {};
+  (sec.digests || []).forEach(function (l) {
+    var p = l.trim().split('|');
+    if (p.length === 2 && /^sha256:[0-9a-f]{64}$/.test(p[1]) && !/:<none>$/.test(p[0])) digest[p[0]] = p[1];
+  });
+  var changed = [];
+  Object.keys(status).forEach(function (img) {
+    var e = status[img], d = digest[img];
+    if (!e || typeof e !== 'object' || !d || e.local === d) return;
+    e.local = d;
+    e.status = e.remote ? (e.remote === d ? 'true' : 'false') : 'undef';
+    changed.push(img);
+  });
+  return { changed: changed, json: changed.length ? JSON.stringify(status, null, 4) : '' };
+}
+
+function syncDockerStatus(ctx) {
+  var fix = statusFixes(ctx, { raw: sh(ctx, STATUS_SH, 60).stdout });
+  if (!fix.changed.length) return;
+  var w = ctx.ssh.exec('cat > ' + STATUS_FILE + '.hw && mv ' + STATUS_FILE + '.hw ' + STATUS_FILE, { stdin: fix.json, timeout: 30 });
+  if (w.code !== 0) throw new Error('writing ' + STATUS_FILE + ' failed: ' + (w.stderr || w.code));
+  ctx.log('Unraid Docker page: update status refreshed for ' + fix.changed.join(', ') + ' (updated outside Unraid).');
 }

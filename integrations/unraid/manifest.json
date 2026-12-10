@@ -1,6 +1,6 @@
 {
   "id": "unraid",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "minCore": "0.1.0",
   "name": {
     "en": "Unraid",
@@ -46,6 +46,19 @@
       "help": {
         "en": "Copies /root/.ssh/authorized_keys to /boot/config/ssh/root/ (Unraid 6.9+).",
         "de": "Kopiert /root/.ssh/authorized_keys nach /boot/config/ssh/root/ (Unraid 6.9+)."
+      }
+    },
+    {
+      "key": "syncDockerStatus",
+      "type": "bool",
+      "default": true,
+      "label": {
+        "en": "Keep Unraid's Docker update status current",
+        "de": "Unraids Docker-Updatestatus aktuell halten"
+      },
+      "help": {
+        "en": "Containers updated outside Unraid (by Homewarden's Docker integration) otherwise keep showing 'update ready' on Unraid's Docker page. Each scan writes the real image digest into /var/lib/docker/unraid-update-status.json, as Unraid does after its own update.",
+        "de": "Außerhalb von Unraid aktualisierte Container (durch Homewardens Docker-Integration) zeigen sonst auf Unraids Docker-Seite weiter 'Update bereit'. Jeder Scan schreibt den echten Image-Digest in /var/lib/docker/unraid-update-status.json, wie Unraid nach eigenen Updates."
       }
     },
     {
