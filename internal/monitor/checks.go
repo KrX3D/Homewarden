@@ -58,6 +58,8 @@ type Config struct {
 	Path        string `json:"path,omitempty"`
 	Pattern     string `json:"pattern,omitempty"`
 	MaxAgeHours int    `json:"maxAgeHours,omitempty"`
+	// MinBytes (backup): the newest file must be at least this big (0 = any size).
+	MinBytes int64 `json:"minBytes,omitempty"`
 
 	// Home Assistant entities (type ha, on a home-assistant device): entity ids or
 	// * patterns; down after this many minutes unavailable (0 = 30); unknown counts too

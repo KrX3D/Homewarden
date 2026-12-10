@@ -1067,6 +1067,8 @@
  "mon.backupPattern": "Dateinamen-Muster",
  "mon.maxAge": "Maximales Alter (Stunden)",
  "mon.maxAgeHint": "26 = täglich, 192 = wöchentlich, 840 = monatlich",
+ "mon.minBytes": "Mindestgröße (Bytes)",
+ "mon.minBytesHint": "Die neueste Datei muss mindestens so groß sein. Erkennt leere Archive. 0 = beliebig.",
  "mon.backupIntro": "Läuft auf dem unten gewählten Gerät (SSH oder Agent, als dessen Login-Benutzer, nur lesend) und sucht die neueste Datei im Ordner, Unterordner eingeschlossen. Ausgefallen, wenn sie älter als das maximale Alter ist, der Ordner fehlt oder keine Datei zum Muster passt (z. B. *.unf, *.tar.gz).",
  "mon.parityIntro": "Läuft auf dem unten gewählten Unraid-Gerät und liest /boot/config/parity-checks.log. Ausgefallen, wenn die letzte abgeschlossene Paritätsprüfung älter als das maximale Alter ist oder Fehler gefunden hat. Abgebrochene Prüfungen zählen nicht; eine gerade laufende Prüfung gilt als aktuell.",
  "monType.resolvers": "DNS-Server eines Hosts",

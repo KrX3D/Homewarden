@@ -514,8 +514,9 @@ Compound lines are rejected (`conn.Sudo`); use one `ssh.exec` per command.
   HW_SERVICES_HOST is set.
 - Freshness monitors (internal/monitor/freshness.go), run through `Runner.Exec` (main:
   `conn.Service.Exec` on the monitor's device, SSH or agent, unprivileged, Linux shell
-  only): `backup` {path, pattern, maxAgeHours (26)} = newest file below path (find +
-  stat + awk, recursive) younger than max age; `parity` {maxAgeHours (840)} = last
+  only): `backup` {path, pattern, maxAgeHours (26), minBytes} = newest file below path (find +
+  stat + awk, recursive) younger than max age and, with minBytes, at least that big (the
+  empty flash zip of 2026-11-24); `parity` {maxAgeHours (840)} = last
   finished `check` row of Unraid's /boot/config/parity-checks.log (exit 0, cancelled
   rows skipped, errors > 0 = down; mdResyncPos in /var/local/emhttp/var.ini > 0 =
   running = up). Ages use the device's clock (`date +%s`). Device is required.
