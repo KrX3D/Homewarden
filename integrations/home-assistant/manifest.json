@@ -1,6 +1,6 @@
 {
   "id": "home-assistant",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minCore": "0.1.0",
   "name": {
     "en": "Home Assistant",

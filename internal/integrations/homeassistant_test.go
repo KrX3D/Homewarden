@@ -16,6 +16,10 @@ type fakeHA struct {
 	entities map[string]map[string]any
 	installs []map[string]any
 	backup   string
+	// brokenStates makes GET /api/states fail like HA does when one entity cannot be
+	// serialized; POST /api/template then answers with the update and battery entities.
+	brokenStates bool
+	templates    int
 }
 
 func newFakeHA() *fakeHA {
@@ -43,6 +47,27 @@ func (f *fakeHA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/api/config":
 		json.NewEncoder(w).Encode(map[string]any{"version": "2026.10.1", "location_name": "Home", "state": "RUNNING"})
+	case r.URL.Path == "/api/states" && f.brokenStates:
+		w.WriteHeader(500)
+		w.Write([]byte("500 Internal Server Error"))
+	case r.URL.Path == "/api/template" && r.Method == "POST":
+		var body struct{ Template string }
+		b, _ := io.ReadAll(r.Body)
+		json.Unmarshal(b, &body)
+		if !strings.Contains(body.Template, "s.domain == 'update'") {
+			w.WriteHeader(400)
+			return
+		}
+		f.templates++
+		out := []any{}
+		for id, e := range f.entities {
+			a, _ := e["attributes"].(map[string]any)
+			if strings.HasPrefix(id, "update.") || a["device_class"] == "battery" {
+				out = append(out, e)
+			}
+		}
+		w.Header().Set("Content-Type", "text/plain")
+		json.NewEncoder(w).Encode(out)
 	case r.URL.Path == "/api/states":
 		out := []any{map[string]any{"entity_id": "light.kitchen", "state": "on"}}
 		for _, e := range f.entities {
@@ -83,9 +108,17 @@ func TestHomeAssistant(t *testing.T) {
 	fake.entities["sensor.remote_battery"] = map[string]any{"entity_id": "sensor.remote_battery", "state": "80", "attributes": map[string]any{"device_class": "battery", "unit_of_measurement": "%"}}
 	fake.entities["binary_sensor.smoke_battery_low"] = map[string]any{"entity_id": "binary_sensor.smoke_battery_low", "state": "on", "attributes": map[string]any{"device_class": "battery", "friendly_name": "Smoke detector"}}
 
-	out, err := runFn(t, "home-assistant", srv, set(), "detect")
+	plain, err := runFn(t, "home-assistant", srv, set(), "detect")
 	if err != nil {
 		t.Fatal(err)
+	}
+	fake.brokenStates = true
+	out, err := runFn(t, "home-assistant", srv, set(), "detect")
+	if err != nil || fake.templates != 1 {
+		t.Fatalf("detect with a broken /api/states: %v (template calls %d)", err, fake.templates)
+	}
+	if string(plain) != string(out) {
+		t.Fatalf("template fallback differs:\n%s\n%s", plain, out)
 	}
 	var res struct {
 		Facts      map[string]any   `json:"facts"`

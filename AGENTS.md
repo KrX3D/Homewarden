@@ -112,7 +112,10 @@ decision is made or changed, update it in the same PR.
   Core, OS. Busy: any entity in_progress or `sensor.backup_backup_manager_state` not idle.
   Release notes: release_summary, GitHub release body when release_url is a GitHub tag.
   Update entities in state unavailable/unknown (orphaned: integration or device gone)
-  are skipped. 1.0.0: detect and busy verified read-only on a real HA OS 2026.11.1
+  are skipped. When GET /api/states answers 500 (one entity HA cannot serialize, e.g. a
+  HACS integration's Undefined attributes) the states come from POST /api/template
+  (`STATES_TEMPLATE`, update + battery entities only; 1.0.1, verified on the real HA).
+  1.0.0: detect and busy verified read-only on a real HA OS 2026.11.1
   (318 update entities, 70 orphaned); update.install not run on the real system.
 - `internal/integrations/live_test.go`: opt-in read-only checks against real systems
   (`HW_LIVE=1`, addresses and tokens from env, see the file). Calls detect, discover,
