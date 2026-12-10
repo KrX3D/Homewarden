@@ -59,6 +59,9 @@ type Permissions struct {
 	// HTTPHostsSetting names a device setting whose comma-separated hosts are allowed
 	// too (e.g. a private registry). The user types those hosts, so they are theirs.
 	HTTPHostsSetting string `json:"httpHostsSetting,omitempty"`
+	// TCPProbe allows ctx.net.tcp: open and close a TCP connection to any host:port
+	// (reachability only, no data sent). NPM uses it to check proxy upstreams.
+	TCPProbe bool `json:"tcpProbe,omitempty"`
 }
 
 // Manifest describes an integration.

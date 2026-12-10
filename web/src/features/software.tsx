@@ -698,7 +698,7 @@ function ReviewModal({ entry, onClose, onInstalled }: { entry: CatalogEntry; onC
   const { busy, error, run } = useAction();
   useEffect(() => { run(async () => setData(await get(`/api/integrations/review?source=${encodeURIComponent(entry.source)}&id=${entry.id}`))); }, [entry]); // eslint-disable-line react-hooks/exhaustive-deps
   const p = entry.permissions;
-  const perms = [p.ssh && t('perm2.ssh'), p.docker && t('perm2.docker'), p.httpDevice && t('perm2.httpDevice'), p.httpHosts?.length ? t('perm2.httpHosts', { hosts: p.httpHosts.join(', ') }) : ''].filter(Boolean) as string[];
+  const perms = [p.ssh && t('perm2.ssh'), p.docker && t('perm2.docker'), p.httpDevice && t('perm2.httpDevice'), p.httpHosts?.length ? t('perm2.httpHosts', { hosts: p.httpHosts.join(', ') }) : '', p.tcpProbe && t('perm2.tcpProbe')].filter(Boolean) as string[];
   const lines = data ? (data.current ? diffLines(data.current.script, data.candidate.script) : data.candidate.script.split('\n').map((s) => ({ t: ' ' as const, s }))) : [];
   const changed = lines.filter((l) => l.t !== ' ').length;
   return (

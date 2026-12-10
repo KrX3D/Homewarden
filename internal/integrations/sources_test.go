@@ -2,6 +2,8 @@ package integrations
 
 import (
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -96,6 +98,67 @@ func TestNginxProxyManager(t *testing.T) {
 	}
 	if w, _ := json.Marshal(f["warnings"]); string(w) != `["npm_host_offline","npm_cert_expiring"]` {
 		t.Fatalf("warnings: %s", w)
+	}
+}
+
+// TestNPMUpstreams: an enabled host whose forward port is closed gets npm_upstream_down
+// with its name in warningDetails; unresolvable names and ignored hosts do not count.
+func TestNPMUpstreams(t *testing.T) {
+	open, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer open.Close()
+	closed, _ := net.Listen("tcp", "127.0.0.1:0")
+	closedPort := closed.Addr().(*net.TCPAddr).Port
+	closed.Close()
+	openPort := open.Addr().(*net.TCPAddr).Port
+	host := func(id int, domain, fh string, fp int, enabled bool) map[string]any {
+		return map[string]any{"id": id, "domain_names": []string{domain}, "enabled": enabled, "forward_host": fh, "forward_port": fp, "meta": map[string]any{"nginx_online": true}}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var data any
+		switch r.URL.Path {
+		case "/api/":
+			data = map[string]any{"version": map[string]any{"major": 2, "minor": 12, "revision": 1}}
+		case "/api/tokens":
+			data = map[string]any{"token": "jwt"}
+		case "/api/nginx/proxy-hosts":
+			data = []map[string]any{
+				host(1, "ha.krx3d.de", "127.0.0.1", openPort, true),
+				host(2, "ha2.krx3d.de", "127.0.0.1", openPort, true),
+				host(3, "homematic.krx3d.de", "127.0.0.1", closedPort, true),
+				host(4, "octopi.krx3d.de", "127.0.0.2", closedPort, true),
+				host(5, "app.krx3d.de", "app-container.invalid", 8080, true),
+				host(6, "off.krx3d.de", "127.0.0.1", closedPort+1, false),
+			}
+		case "/api/nginx/certificates":
+			data = []any{}
+		}
+		json.NewEncoder(w).Encode(data)
+	}))
+	defer srv.Close()
+	res := runDetect(t, "nginx-proxy-manager", srv, map[string]any{"login": 1, "releaseCheck": false, "upstreamIgnore": " Octopi.krx3d.de "})
+	f := res["facts"].(map[string]any)
+	if w, _ := json.Marshal(f["warnings"]); string(w) != `["npm_upstream_down"]` {
+		t.Fatalf("warnings: %s", w)
+	}
+	want := fmt.Sprintf("homematic.krx3d.de -> 127.0.0.1:%d", closedPort)
+	if d := f["warningDetails"].(map[string]any)["npm_upstream_down"]; d != want {
+		t.Fatalf("details: %v, want %s", d, want)
+	}
+	// 127.0.0.1:open (two hosts, one probe), closed, the unresolvable name.
+	if f["upstreamsChecked"] != float64(3) {
+		t.Fatalf("checked: %v", f["upstreamsChecked"])
+	}
+	if u, _ := json.Marshal(f["upstreamUnresolved"]); !strings.Contains(string(u), "app-container.invalid:8080") {
+		t.Fatalf("unresolved: %s", u)
+	}
+
+	// Switched off: no probes, no warning.
+	res = runDetect(t, "nginx-proxy-manager", srv, map[string]any{"login": 1, "releaseCheck": false, "upstreamCheck": false})
+	if f := res["facts"].(map[string]any); f["warnings"] != nil || f["upstreamsChecked"] != nil {
+		t.Fatalf("upstreamCheck off: %v", f)
 	}
 }
 

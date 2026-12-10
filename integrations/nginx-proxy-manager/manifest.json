@@ -1,14 +1,14 @@
 {
   "id": "nginx-proxy-manager",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "minCore": "0.1.0",
   "name": {
     "en": "Nginx Proxy Manager",
     "de": "Nginx Proxy Manager"
   },
   "description": {
-    "en": "Beta. Proxy hosts (enabled, online in nginx) and certificate expiry; the newest NPM release as a notify-only update.",
-    "de": "Beta. Proxy-Hosts (aktiv, online in nginx) und Ablauf der Zertifikate; die neueste NPM-Version als Hinweis-Update."
+    "en": "Beta. Proxy hosts (enabled, online in nginx, upstream reachable) and certificate expiry; the newest NPM release as a notify-only update.",
+    "de": "Beta. Proxy-Hosts (aktiv, online in nginx, Ziel erreichbar) und Ablauf der Zertifikate; die neueste NPM-Version als Hinweis-Update."
   },
   "howto": {
     "en": "1. The address of this device is the NPM container (e.g. 192.168.90.203), port is the admin port (81).\n2. In NPM, Users, add a user with View permission for Proxy Hosts and Certificates (no admin needed).\n3. In Homewarden add a Password credential: user name = that user's e-mail, password = its password. Pick it under Login in the integration setup (Integrations, Set up).",
@@ -21,7 +21,8 @@
     "httpDevice": true,
     "httpHosts": [
       "api.github.com"
-    ]
+    ],
+    "tcpProbe": true
   },
   "settings": [
     {
@@ -69,6 +70,40 @@
       "help": {
         "en": "Let's Encrypt renews 30 days before; a certificate inside this limit was not renewed. 0 = off.",
         "de": "Let's Encrypt erneuert 30 Tage vorher; ein Zertifikat innerhalb dieser Grenze wurde nicht erneuert. 0 = aus."
+      }
+    },
+    {
+      "key": "upstreamCheck",
+      "type": "bool",
+      "default": true,
+      "label": {
+        "en": "Check that upstreams answer",
+        "de": "Prüfen, ob die Ziele antworten"
+      },
+      "help": {
+        "en": "Homewarden opens a TCP connection to the forward host and port of each enabled proxy host. Firewall rules must let Homewarden reach them. Names only NPM's Docker network knows are skipped.",
+        "de": "Homewarden öffnet eine TCP-Verbindung zu Ziel-Host und -Port jedes aktiven Proxy-Hosts. Firewall-Regeln müssen Homewarden dorthin lassen. Namen, die nur das Docker-Netz von NPM kennt, werden übersprungen."
+      }
+    },
+    {
+      "key": "upstreamIgnore",
+      "type": "string",
+      "label": {
+        "en": "Skip upstreams",
+        "de": "Ziele überspringen"
+      },
+      "help": {
+        "en": "Comma-separated domains, forward hosts or host:port that are allowed to be off (e.g. a printer that only runs while printing).",
+        "de": "Kommagetrennte Domains, Ziel-Hosts oder host:port, die aus sein dürfen (z. B. ein Drucker, der nur beim Drucken läuft)."
+      }
+    },
+    {
+      "key": "upstreamTimeout",
+      "type": "number",
+      "default": 3,
+      "label": {
+        "en": "Upstream timeout (seconds)",
+        "de": "Zeitlimit pro Ziel (Sekunden)"
       }
     },
     {
