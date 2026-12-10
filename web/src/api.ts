@@ -103,7 +103,7 @@ export type IntegrationSetting = {
   /** Label for the credential's user name when a token needs one (Proxmox token id). */
   credentialUsername?: Text;
 };
-export type Permissions = { ssh: boolean; docker: boolean; httpDevice: boolean; httpHosts: string[] | null };
+export type Permissions = { ssh: boolean; docker: boolean; httpDevice: boolean; httpHosts: string[] | null; tcpProbe?: boolean };
 export type Integration = {
   id: string; version: string; name: Text; description: Text; howto?: Text; connection: string;
   permissions: Permissions; settings?: IntegrationSetting[]; presence?: PresenceConfig; capabilities: string[];

@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -230,7 +231,37 @@ func (c *call) ctxObject() *goja.Object {
 	dockerObj := vm.NewObject()
 	dockerObj.Set("request", c.dockerRequest)
 	o.Set("docker", dockerObj)
+
+	netObj := vm.NewObject()
+	netObj.Set("tcp", c.tcpProbe)
+	o.Set("net", netObj)
 	return o
+}
+
+// tcpProbe opens and closes a TCP connection (nothing is sent). Returns {ok, ms,
+// error, dns}; dns = the name did not resolve here (e.g. a Docker-internal name).
+func (c *call) tcpProbe(host string, port int, timeoutSec int) map[string]any {
+	if !c.in.Permissions.TCPProbe {
+		c.throw("this integration has no tcpProbe permission")
+	}
+	if host == "" || port < 1 || port > 65535 {
+		c.throw("net.tcp: invalid address %q:%d", host, port)
+	}
+	if timeoutSec <= 0 || timeoutSec > 10 {
+		timeoutSec = 3
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, time.Duration(timeoutSec)*time.Second)
+	defer cancel()
+	start := time.Now()
+	var d net.Dialer
+	cn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	ms := time.Since(start).Milliseconds()
+	if err != nil {
+		var dnsErr *net.DNSError
+		return map[string]any{"ok": false, "ms": ms, "error": err.Error(), "dns": errors.As(err, &dnsErr)}
+	}
+	cn.Close()
+	return map[string]any{"ok": true, "ms": ms}
 }
 
 // secret returns the decrypted credential chosen in a credential setting.

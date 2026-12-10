@@ -262,6 +262,12 @@ decision is made or changed, update it in the same PR.
   `facts.pullRequests` (Gitea issues search + optional GitHub repos). New integrations
   adguard, nginx-proxy-manager and gitea are 0.9.0 beta, tested on fakes only;
   `releaseCheck` turns off the GitHub release lookup.
+- NPM upstream check (0.10.0, setting `upstreamCheck`, default on): each enabled proxy
+  host's forward_host:forward_port gets a TCP connect from Homewarden (`ctx.net.tcp`, one
+  probe per target). Refused/timeout = `npm_upstream_down` with names in
+  `facts.warningDetails`; names that do not resolve here (Docker-internal) go to
+  `facts.upstreamUnresolved` and do not warn. `upstreamIgnore` skips domains, hosts or
+  host:port (hosts that are only on sometimes). Tested on a fake only.
 - Sidebar: `GET /api/overview/nav` (area health and HTTP monitors as app links, from
   monitor states only) feeds collapsible sections under the nav. Ctrl+K / Cmd+K opens
   the command palette (components/palette.tsx: pages, settings, devices, monitors,
@@ -478,7 +484,8 @@ backupBeforeUpdate = the core backs up inside update jobs}), `settings`, `log()`
 `{username, secret, type}`, `util.compareVersions`, `ssh.exec(cmd, {sudo, timeout,
 stdin})` -> `{stdout, stderr, code}`, `http.request({method, url, headers, body,
 timeout, insecure})` -> `{status, headers, body, json}`, `docker.request(method, path,
-body)`. Permissions in the manifest gate ssh/docker/http; HTTP only to the device host
+body)`, `net.tcp(host, port, timeoutSec)` -> `{ok, ms, error, dns}` (connect only, manifest
+permission `tcpProbe`). Permissions in the manifest gate ssh/docker/http; HTTP only to the device host
 (`httpDevice`) or `httpHosts` (`*.suffix` allowed), redirects included.
 `sudo: true` PREFIXES `sudo -n` (no `sh -c`), so a sudoers rule limited to the package
 manager works; pass env vars in front of the command (sudoers needs `SETENV`).

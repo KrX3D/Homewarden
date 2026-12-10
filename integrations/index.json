@@ -11,7 +11,7 @@
     { "id": "windows", "version": "0.11.2", "path": "windows" },
     { "id": "home-assistant", "version": "1.0.0", "path": "home-assistant" },
     { "id": "adguard", "version": "0.9.1", "path": "adguard" },
-    { "id": "nginx-proxy-manager", "version": "0.9.0", "path": "nginx-proxy-manager" },
+    { "id": "nginx-proxy-manager", "version": "0.10.0", "path": "nginx-proxy-manager" },
     { "id": "gitea", "version": "0.9.0", "path": "gitea" }
   ]
 }

@@ -39,6 +39,40 @@ function parseDate(s) {
   return isNaN(t) ? 0 : Math.floor(t / 1000);
 }
 
+// checkUpstreams opens a TCP connection from Homewarden to each enabled host's
+// forward_host:forward_port (once per target). Names that do not resolve here (Docker-
+// internal names only NPM's network knows) are listed as unresolved, not as down.
+// Setting upstreamIgnore: domains, forward hosts or host:port, comma-separated.
+function checkUpstreams(ctx, hosts) {
+  var ignore = {};
+  String(setting(ctx, 'upstreamIgnore', '')).split(',').forEach(function (s) {
+    s = s.trim().toLowerCase();
+    if (s) ignore[s] = true;
+  });
+  var targets = {}, order = [];
+  hosts.forEach(function (h) {
+    var fh = String(h.forward_host || '').trim(), fp = Number(h.forward_port);
+    if (!fh || !(fp > 0)) return;
+    var name = (h.domain_names || [])[0] || ('#' + h.id);
+    var key = fh.toLowerCase() + ':' + fp;
+    var skip = ignore[key] || ignore[fh.toLowerCase()] || (h.domain_names || []).some(function (d) { return ignore[String(d).toLowerCase()]; });
+    if (skip) return;
+    if (!targets[key]) { targets[key] = { host: fh, port: fp, names: [] }; order.push(key); }
+    targets[key].names.push(name);
+  });
+  var down = [], unresolved = [];
+  order.forEach(function (key) {
+    var t = targets[key];
+    var r = ctx.net.tcp(t.host, t.port, Number(setting(ctx, 'upstreamTimeout', 3)));
+    if (r.ok) return;
+    var entry = { name: t.names.join(', '), target: t.host + ':' + t.port, error: r.error || '' };
+    (r.dns ? unresolved : down).push(entry);
+  });
+  if (down.length) ctx.log('Upstreams not reachable: ' + down.map(function (d) { return d.name + ' -> ' + d.target; }).join('; '));
+  if (unresolved.length) ctx.log('Upstream names Homewarden cannot resolve (not counted): ' + unresolved.map(function (d) { return d.target; }).join(', '));
+  return { checked: order.length, down: down, unresolved: unresolved };
+}
+
 function detect(ctx) {
   var info = ctx.http.request({ method: 'GET', url: base(ctx) + '/api/', insecure: true, timeout: 15 }).json || {};
   var v = info.version || {};
@@ -59,6 +93,16 @@ function detect(ctx) {
   var warnings = [];
   if (offline.length) warnings.push('npm_host_offline');
   if (warnDays > 0 && facts.certs.some(function (c) { return c.expires && c.expires - now < warnDays * 86400; })) warnings.push('npm_cert_expiring');
+  if (setting(ctx, 'upstreamCheck', true)) {
+    var up = checkUpstreams(ctx, enabled);
+    facts.upstreamsChecked = up.checked;
+    facts.upstreamDown = up.down;
+    facts.upstreamUnresolved = up.unresolved;
+    if (up.down.length) {
+      warnings.push('npm_upstream_down');
+      facts.warningDetails = { npm_upstream_down: up.down.map(function (d) { return d.name + ' -> ' + d.target; }).join(', ') };
+    }
+  }
   if (warnings.length) facts.warnings = warnings;
 
   var comp = { id: 'app', name: 'Nginx Proxy Manager', group: 'app', installed: version, available: '', updateAvailable: false, updatable: false,
