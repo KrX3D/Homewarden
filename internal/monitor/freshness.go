@@ -13,7 +13,8 @@ import (
 // Freshness checks run a small shell script on the monitor's device (SSH or agent,
 // as the connection user, read only):
 //   - backup: newest file below a folder (optionally matching a name pattern) must be
-//     younger than maxAgeHours.
+//     younger than maxAgeHours and, with minBytes, at least that big (an empty zip
+//     from a copy that ran too early is not a backup).
 //   - parity: Unraid's last finished parity check (/boot/config/parity-checks.log)
 //     must be younger than maxAgeHours, ended normally and found no errors. A check
 //     that is running right now counts as fresh.
@@ -47,9 +48,9 @@ func FreshnessScript(typ string, c Config) (string, error) {
 		if c.Pattern != "" {
 			name = " -name " + shellQuote(c.Pattern)
 		}
-		// Line 1: now; then "nopath", or the file count and "<mtime> <path>" of the newest.
+		// Line 1: now; then "nopath", or the file count and "<mtime> <size> <path>" of the newest.
 		return "P=" + shellQuote(p) + `; date +%s; [ -e "$P" ] || { echo nopath; exit 0; }; ` +
-			`find "$P" -type f` + name + ` -exec stat -c '%Y %n' {} + 2>/dev/null | ` +
+			`find "$P" -type f` + name + ` -exec stat -c '%Y %s %n' {} + 2>/dev/null | ` +
 			`awk '{n++; if ($1+0 > m) {m=$1+0; l=$0}} END {print n+0; print l}'`, nil
 	case "parity":
 		return `date '+%s %z %Y'; grep -s '^mdResync' /var/local/emhttp/var.ini; echo ---; tail -n 100 /boot/config/parity-checks.log 2>/dev/null`, nil
@@ -85,9 +86,11 @@ func BackupResult(out string, c Config) Result {
 		}
 		return Result{Msg: "no files in " + c.Path}
 	}
-	ts, file, _ := strings.Cut(strings.TrimSpace(lines[2]), " ")
+	ts, rest, _ := strings.Cut(strings.TrimSpace(lines[2]), " ")
+	sz, file, _ := strings.Cut(rest, " ")
 	mtime, err := strconv.ParseFloat(ts, 64)
-	if err != nil {
+	size, err2 := strconv.ParseInt(sz, 10, 64)
+	if err != nil || err2 != nil {
 		return Result{Msg: "unexpected output: " + short(out)}
 	}
 	age := time.Duration(now-int64(mtime)) * time.Second
@@ -99,6 +102,9 @@ func BackupResult(out string, c Config) Result {
 	msg := fmt.Sprintf("newest %s old (%s): %s, %d files", Age(age), when, path.Base(file), count)
 	if age > max {
 		return Result{Msg: fmt.Sprintf("newest file %s old, max %s (%s): %s", Age(age), Age(max), when, path.Base(file))}
+	}
+	if c.MinBytes > 0 && size < c.MinBytes {
+		return Result{Msg: fmt.Sprintf("newest file %s is %d bytes, min %d (%s)", path.Base(file), size, c.MinBytes, when)}
 	}
 	return Result{OK: true, Msg: msg}
 }

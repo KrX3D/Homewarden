@@ -129,6 +129,12 @@ function problemText(t: TFn, p: Problem) {
   return p.why || t('ov.kind.' + p.kind);
 }
 
+/** What a coded problem is about; AdGuard sends the differing parts as keys. */
+function problemWhy(t: TFn, p: Problem) {
+  if (p.code === 'adguard_out_of_sync') return (p.why || '').split(',').map((x) => t('ov.adguardPart.' + x)).join(', ');
+  return p.why;
+}
+
 function Problems({ list }: { list: Problem[] }) {
   const t = useT();
   const lang = useLang();
@@ -144,7 +150,7 @@ function Problems({ list }: { list: Problem[] }) {
             <span className="ov-prob-t">{p.name}</span>
             <span className="ov-prob-sub">{t('ov.kind.' + p.kind)} · {t('ov.area.' + p.area)}{p.since ? ' · ' + t('ov.since', { ago: formatAgo(lang, p.since) }) : ''}</span>
             {(p.code || p.why) && <span className={p.code ? 'ov-prob-text' : 'ov-prob-why'}>{problemText(t, p)}</span>}
-            {p.code && p.why && <span className="ov-prob-why">{p.why}</span>}
+            {p.code && p.why && <span className="ov-prob-why">{problemWhy(t, p)}</span>}
           </span>
           <span className="ov-go">{t('ov.open')} ↗</span>
         </Link>

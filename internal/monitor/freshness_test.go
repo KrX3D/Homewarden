@@ -12,14 +12,16 @@ import (
 )
 
 func TestBackupResult(t *testing.T) {
-	c := Config{Path: "/mnt/user/backups/unifi", MaxAgeHours: 26}
+	c := Config{Path: "/mnt/user/backups/unifi", MaxAgeHours: 26, MinBytes: 1024}
 	cases := []struct {
 		out  string
 		ok   bool
 		want string
 	}{
-		{"1800000000\n3\n1799990000 /mnt/user/backups/unifi/a.unf\n", true, "a.unf, 3 files"},
-		{"1800000000\n3\n1790000000 /mnt/user/backups/unifi/old.unf\n", false, "newest file 115 d old, max 26 h"},
+		{"1800000000\n3\n1799990000 2048 /mnt/user/backups/unifi/a b.unf\n", true, "a b.unf, 3 files"},
+		{"1800000000\n3\n1790000000 2048 /mnt/user/backups/unifi/old.unf\n", false, "newest file 115 d old, max 26 h"},
+		// The 0-byte flash zip: fresh, but empty.
+		{"1800000000\n3\n1799990000 0 /mnt/user/backups/unifi/flash.zip\n", false, "flash.zip is 0 bytes, min 1024"},
 		{"1800000000\nnopath\n", false, "not found"},
 		{"1800000000\n0\n\n", false, "no files in"},
 		{"garbage", false, "unexpected output"},
