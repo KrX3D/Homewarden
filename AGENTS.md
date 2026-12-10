@@ -440,6 +440,10 @@ Plain ES5-ish JS (goja), synchronous. Functions, each `(ctx, arg)`:
 - Manifest `ports`: [{target device|internet|homewarden, proto, port, note}] shown in
   the Integration card and Settings, Network (keep in sync with README "Network and
   firewall").
+- linux-apt: reboot pending = /var/run/reboot-required OR a newer kernel of the running
+  flavour in /lib/modules (`kernelReboot`, flavour = last "-" part: amd64, v8, 2712;
+  plain Debian/Raspberry Pi OS have no reboot-required file). Kernel packages get the
+  `needs-reboot` pill.
 - Discovered devices are merged into an existing device with the same MAC or address
   (`mergeDiscovered`): MAC filled in, name replaced only if generated (IP, container id)
   or still an untouched scan result in the inbox.

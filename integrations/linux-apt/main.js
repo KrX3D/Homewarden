@@ -9,7 +9,7 @@ var EOL = {
   'debian:stretch': '2022-06-30', 'debian:buster': '2024-06-30', 'debian:bullseye': '2026-08-31',
   'debian:bookworm': '2028-06-30', 'debian:trixie': '2030-06-30',
   'raspbian:stretch': '2022-06-30', 'raspbian:buster': '2024-06-30', 'raspbian:bullseye': '2026-08-31',
-  'raspbian:bookworm': '2028-06-30',
+  'raspbian:bookworm': '2028-06-30', 'raspbian:trixie': '2030-06-30',
   'ubuntu:bionic': '2023-05-31', 'ubuntu:focal': '2025-05-31', 'ubuntu:jammy': '2027-04-30',
   'ubuntu:noble': '2029-04-30'
 };
@@ -29,7 +29,7 @@ function facts(ctx) {
     'echo "pretty=$PRETTY_NAME"; echo "version=$VERSION_ID"; echo "kernel=$(uname -r)"; echo "arch=$(uname -m)"; ' +
     'echo "uptime=$(cut -d. -f1 /proc/uptime)"; [ -f /var/run/reboot-required ] && echo "reboot=yes"; ' +
     'command -v apt-get >/dev/null && echo "apt=yes"; [ -f /etc/rpi-issue ] && echo "rpi=yes"; ' +
-    'command -v pveversion >/dev/null && echo "pve=$(pveversion | head -1)"; true');
+    'command -v pveversion >/dev/null && echo "pve=$(pveversion | head -1)"; echo "modules=$(ls /lib/modules 2>/dev/null | tr \'\\n\' \' \')"; true');
   var f = {};
   r.stdout.split('\n').forEach(function (l) {
     var i = l.indexOf('=');
@@ -52,6 +52,21 @@ function parseSim(out) {
     list.push({ name: m[1], installed: m[2], available: m[3], repo: m[4].trim() });
   });
   return list;
+}
+
+var KERNEL_PKG = /^linux-image|^raspberrypi-kernel|^pve-kernel|^proxmox-kernel/;
+
+// A newer installed kernel of the running flavour (last "-" part: amd64, v8, 2712)
+// than the running one means a reboot is pending. /var/run/reboot-required only
+// exists with unattended-upgrades or on Ubuntu. Pure, tested in linuxapt_test.go.
+function kernelReboot(ctx, input) {
+  var running = String(input.running || '');
+  var flavour = running.slice(running.lastIndexOf('-') + 1);
+  if (!running || running.indexOf('-') < 0) return { newer: '' };
+  var same = (input.modules || []).filter(function (m) { return m.slice(m.lastIndexOf('-') + 1) === flavour && m.indexOf('-') >= 0; });
+  var newest = running;
+  same.forEach(function (m) { if (ctx.util.compareVersions(m, newest) > 0) newest = m; });
+  return { newer: newest !== running ? newest : '' };
 }
 
 function detect(ctx) {
@@ -78,9 +93,15 @@ function detect(ctx) {
       available: p.available,
       updateAvailable: true,
       security: /security/i.test(p.repo),
-      meta: { repo: p.repo, kernel: /^linux-image|^raspberrypi-kernel|^pve-kernel|^proxmox-kernel/.test(p.name) }
+      meta: { repo: p.repo, kernel: KERNEL_PKG.test(p.name), warning: KERNEL_PKG.test(p.name) ? 'needs-reboot' : undefined }
     };
   });
+
+  var kr = kernelReboot(ctx, { running: f.kernel, modules: (f.modules || '').split(/\s+/).filter(Boolean) });
+  if (kr.newer) {
+    f.reboot = 'yes';
+    ctx.log('Running kernel ' + f.kernel + ', newest installed ' + kr.newer + ': a reboot is needed to use it.');
+  }
 
   var key = (f.id || '') + ':' + (f.codename || '');
   var eol = EOL[key] || (f.like && EOL[f.like.split(' ')[0] + ':' + f.codename]) || '';
