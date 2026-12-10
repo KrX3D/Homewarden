@@ -20,6 +20,17 @@ function pbs(ctx, method, path) {
   return r.json ? r.json.data : null;
 }
 
+// The PBS API lists package updates but cannot install them; that needs SSH, which a
+// PBS running as a Docker container does not have. Returns '' when SSH works.
+function sshProblem(ctx) {
+  try {
+    var r = ctx.ssh.exec('true', { timeout: 20 });
+    return r.code === 0 ? '' : 'SSH test command failed';
+  } catch (e) { return String(e && e.message || e); }
+}
+
+var SSH_HINT = 'Installing needs SSH (the PBS API can only list updates). Set up the Connection card, or turn off package updates for a PBS in Docker and update its image instead.';
+
 function detect(ctx) {
   var ver = pbs(ctx, 'GET', '/version') || {};
   var comps = [];
@@ -27,16 +38,19 @@ function detect(ctx) {
   var facts = { version: ver.version + (ver.release ? '.' + ver.release : '') };
 
   if (setting(ctx, 'packages', true)) {
+    var noSSH = sshProblem(ctx);
+    if (noSSH) ctx.log('SSH not available (' + noSSH + '): package updates are listed but cannot be installed.');
     var pkgs = [];
     try { pkgs = pbs(ctx, 'GET', '/nodes/localhost/apt/update') || []; }
     catch (e) { ctx.log('Package list not available: ' + (e.message || e)); }
     pkgs.forEach(function (p) {
       comps.push({ id: 'pkg:' + p.Package, name: p.Package, group: 'package', installed: p.OldVersion || '', available: p.Version,
-        updateAvailable: true, security: /security/i.test((p.Origin || '') + ' ' + (p.Title || '')),
-        meta: { warning: /kernel|linux-image/.test(p.Package) ? 'needs-reboot' : 'restarts-services' } });
+        updateAvailable: true, security: /security/i.test((p.Origin || '') + ' ' + (p.Title || '')), updatable: !noSSH,
+        meta: { warning: /kernel|linux-image/.test(p.Package) ? 'needs-reboot' : 'restarts-services', note: noSSH ? SSH_HINT : undefined } });
     });
     comps.unshift({ id: 'os', name: 'Proxmox Backup Server ' + facts.version, group: 'os', installed: facts.version, available: '',
-      updateAvailable: pkgs.length > 0, security: comps.some(function (c) { return c.security; }), meta: { summary: pkgs.length + ' packages' } });
+      updateAvailable: pkgs.length > 0, security: comps.some(function (c) { return c.security; }), updatable: !noSSH,
+      meta: { summary: pkgs.length + ' packages', note: noSSH ? SSH_HINT : undefined } });
   } else {
     comps.push({ id: 'app', name: 'Proxmox Backup Server', group: 'app', installed: facts.version, updateAvailable: false });
   }
@@ -102,6 +116,8 @@ function busy(ctx) {
 
 function update(ctx, ids) {
   if (!setting(ctx, 'packages', true)) throw new Error('Package updates are turned off for this device.');
+  var why = sshProblem(ctx);
+  if (why) throw new Error(SSH_HINT + ' (' + why + ')');
   var env = 'DEBIAN_FRONTEND=noninteractive LANG=C';
   var opts = '-y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold';
   var all = ids.indexOf('*') >= 0 || ids.indexOf('os') >= 0;
