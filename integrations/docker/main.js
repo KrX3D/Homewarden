@@ -254,9 +254,20 @@ function recreate(ctx, name, newImage) {
   var nets = old.NetworkSettings.Networks || {};
   var names = Object.keys(nets);
   var mode = old.HostConfig.NetworkMode || '';
+  // On macvlan networks (Unraid's br0) the MAC is what the router knows the container
+  // by: DHCP reservations and UniFi names. Since API 1.44 it lives on the endpoint, so
+  // it has to be copied there or the new container gets a random one. Bridge MACs are
+  // Docker's own choice and are left alone.
+  var macvlan = {};
+  names.forEach(function (n) {
+    var info = ctx.docker.request('GET', '/networks/' + encodeURIComponent(n));
+    macvlan[n] = info.status === 200 && info.json && info.json.Driver === 'macvlan';
+  });
   var endpoint = function (n) {
     var e = nets[n];
-    return { IPAMConfig: e.IPAMConfig, Links: e.Links, Aliases: (e.Aliases || []).filter(function (a) { return old.Id.indexOf(a) !== 0; }) };
+    var out = { IPAMConfig: e.IPAMConfig, Links: e.Links, Aliases: (e.Aliases || []).filter(function (a) { return old.Id.indexOf(a) !== 0; }) };
+    if (macvlan[n] && e.MacAddress) out.MacAddress = e.MacAddress;
+    return out;
   };
   cfg.HostConfig = old.HostConfig;
   var first = null;

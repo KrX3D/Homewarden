@@ -1,6 +1,6 @@
 {
   "id": "proxmox",
-  "version": "0.10.8",
+  "version": "0.10.9",
   "minCore": "0.1.0",
   "name": {
     "en": "Proxmox VE",
@@ -108,6 +108,19 @@
       "help": {
         "en": "Named homewarden-<date>. Needs VM.Snapshot. Old Homewarden snapshots beyond the newest 3 are removed.",
         "de": "Heißt homewarden-<Datum>. Braucht VM.Snapshot. Alte Homewarden-Snapshots über die neuesten 3 hinaus werden entfernt."
+      }
+    },
+    {
+      "key": "requireSnapshot",
+      "type": "bool",
+      "default": false,
+      "label": {
+        "en": "Skip the LXC update when the snapshot fails",
+        "de": "LXC-Update auslassen, wenn der Snapshot fehlschlägt"
+      },
+      "help": {
+        "en": "Off: the LXC is updated anyway and the job log warns. Storage without snapshot support (directory) always fails the snapshot.",
+        "de": "Aus: Der LXC wird trotzdem aktualisiert und das Job-Protokoll warnt. Speicher ohne Snapshot-Unterstützung (Verzeichnis) scheitert beim Snapshot immer."
       }
     }
   ],
