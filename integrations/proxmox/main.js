@@ -325,3 +325,13 @@ function metrics(ctx, opts) {
   });
   return m;
 }
+
+// changelog(ctx, componentId): the Debian changelog of a host package through the API
+// (apt/changelog, the same text the GUI's Changelog button shows).
+function changelog(ctx, id) {
+  if (!id || id.indexOf('pkg:') !== 0) return { text: '', url: '' };
+  var pkg = id.slice(4);
+  if (!/^[a-z0-9][a-z0-9+.\-]*$/.test(pkg)) throw new Error('invalid package');
+  var text = pve(ctx, 'GET', '/nodes/' + node(ctx) + '/apt/changelog?name=' + encodeURIComponent(pkg)) || '';
+  return { text: String(text).slice(0, 20000), url: '' };
+}

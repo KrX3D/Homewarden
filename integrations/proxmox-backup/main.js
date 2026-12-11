@@ -130,3 +130,12 @@ function update(ctx, ids) {
   if (r.code !== 0) throw new Error('apt-get exited with code ' + r.code);
   return { packages: all ? 'all' : pkgs.length };
 }
+
+// changelog(ctx, componentId): the Debian changelog of a package through the API.
+function changelog(ctx, id) {
+  if (!id || id.indexOf('pkg:') !== 0) return { text: '', url: '' };
+  var pkg = id.slice(4);
+  if (!/^[a-z0-9][a-z0-9+.\-]*$/.test(pkg)) throw new Error('invalid package');
+  var text = pbs(ctx, 'GET', '/nodes/localhost/apt/changelog?name=' + encodeURIComponent(pkg)) || '';
+  return { text: String(text).slice(0, 20000), url: '' };
+}

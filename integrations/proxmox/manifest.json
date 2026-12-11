@@ -1,6 +1,6 @@
 {
   "id": "proxmox",
-  "version": "0.10.9",
+  "version": "0.10.10",
   "minCore": "0.1.0",
   "name": {
     "en": "Proxmox VE",
@@ -140,7 +140,8 @@
     "update",
     "discover",
     "busy",
-    "metrics"
+    "metrics",
+    "changelog"
   ],
   "entry": "main.js",
   "files": [

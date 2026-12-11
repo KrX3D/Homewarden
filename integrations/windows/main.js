@@ -61,7 +61,7 @@ function detect(ctx) {
   if (setting(ctx, 'windowsUpdate', true)) {
     wuSearch(ctx).forEach(function (u) {
       comps.push({ id: 'wu:' + u.id, name: u.title, group: 'os', installed: '', available: u.kb ? 'KB' + u.kb : 'update',
-        updateAvailable: true, security: !!u.security, meta: { warning: u.reboot ? 'reboots' : '' } });
+        updateAvailable: true, security: !!u.security, meta: { warning: u.reboot ? 'reboots' : '', changelog: u.kb ? 'https://support.microsoft.com/help/' + u.kb : '' } });
     });
   }
   if (setting(ctx, 'scriptsPath', '')) {

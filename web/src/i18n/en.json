@@ -1098,5 +1098,6 @@
  "auto.skipMajor": "Leave major version jumps (1.x to 2.x) to a manual update",
  "error.invalid_days": "The number of days must be between 1 and 365.",
  "error.invalid_mode": "Unknown hold mode.",
- "error.no_update": "This component has no update to skip."
+ "error.no_update": "This component has no update to skip.",
+ "sw.changelogLinkOnly": "The release notes are only on the linked page."
 }
