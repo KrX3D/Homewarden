@@ -217,3 +217,7 @@ details.howto-box[open] > summary { margin-bottom: 8px; }
 .md code { background: var(--sunk); border-radius: 4px; padding: 0 4px; font-size: 0.88em; }
 .md blockquote { margin: 0.5em 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
+
+/* Update progress (JobProgress in features/software.tsx) */
+.pill.info { background: var(--accent-soft); color: var(--accent); display: inline-flex; align-items: center; gap: 4px; }
+.pill .spinner { width: 10px; height: 10px; border-width: 2px; }
