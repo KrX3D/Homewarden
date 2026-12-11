@@ -52,6 +52,8 @@ func (s *Server) AttachSoftware(d SoftwareDeps) {
 	m.Handle("PUT /api/integrations/{iid}/defaults", s.authed(auth.PermIntegrationsManage, s.putIntegrationDefaults))
 	m.Handle("GET /api/settings/catalog-sources", s.authed(auth.PermIntegrationsManage, s.getSources))
 	m.Handle("PUT /api/settings/catalog-sources", s.authed(auth.PermIntegrationsManage, s.putSources))
+	m.Handle("GET /api/settings/github", s.authed(auth.PermIntegrationsManage, s.getGitHub))
+	m.Handle("PUT /api/settings/github", s.authed(auth.PermIntegrationsManage, s.putGitHub))
 
 	m.Handle("PUT /api/devices/{id}/integration", s.authed(auth.PermDevicesManage, s.setDeviceIntegration))
 	m.Handle("GET /api/devices/{id}/software", s.authed(auth.PermDevicesView, s.deviceSoftware))
@@ -83,6 +85,35 @@ func (s *Server) sourcesCtx(ctx context.Context) []string {
 	var out []string
 	_ = json.Unmarshal([]byte(raw), &out)
 	return out
+}
+
+func (s *Server) getGitHub(w http.ResponseWriter, r *http.Request) {
+	var g integrations.GitHubSetting
+	if raw, _ := s.Store.GetSetting(r.Context(), "github", ""); raw != "" {
+		_ = json.Unmarshal([]byte(raw), &g)
+	}
+	writeJSON(w, http.StatusOK, g)
+}
+
+// putGitHub picks the token credential used for GitHub API reads (0 = none).
+func (s *Server) putGitHub(w http.ResponseWriter, r *http.Request) {
+	var g integrations.GitHubSetting
+	if !readJSON(w, r, &g) {
+		return
+	}
+	if g.CredentialID != 0 {
+		c, err := s.Store.Credential(r.Context(), g.CredentialID)
+		if err != nil || c.Type != "token" {
+			fail(w, http.StatusBadRequest, "invalid_credential")
+			return
+		}
+	}
+	b, _ := json.Marshal(g)
+	if err := s.Store.SetSetting(r.Context(), "github", string(b)); err != nil {
+		internal(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) getSources(w http.ResponseWriter, r *http.Request) {

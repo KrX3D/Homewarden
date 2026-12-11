@@ -648,6 +648,7 @@ function IntegrationsPage() {
       </section>
 
       <SourcesCard sources={sources} onSaved={(s) => { setSources(s); loadCatalog(true); }} />
+      <GitHubCard />
       {review && <ReviewModal entry={review} onClose={() => setReview(null)} onInstalled={() => { if (!installed.some((i) => i.id === review.id)) setSetupId(review.id); setReview(null); loadCatalog(); }} />}
       {setupInteg && <IntegrationSetupModal integ={setupInteg} onClose={() => setSetupId(null)} />}
     </>
@@ -669,6 +670,38 @@ function SourcesCard({ sources, onSaved }: { sources: string[]; onSaved: (s: str
         const r = await put<{ sources: string[] }>('/api/settings/catalog-sources', { sources: text.split('\n') });
         onSaved(r.sources);
       })}>{t('common.save')}</button></div>
+    </section>
+  );
+}
+
+/** Token for GitHub API reads (release notes, latest versions) of every integration. */
+function GitHubCard() {
+  const t = useT();
+  const [creds, setCreds] = useState<Credential[]>([]);
+  const [id, setId] = useState(0);
+  const [ok, setOk] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const { busy, error, run } = useAction();
+  useEffect(() => {
+    get<Credential[]>('/api/credentials').then(setCreds).catch(() => {});
+    get<{ credentialId: number }>('/api/settings/github').then((g) => setId(g.credentialId || 0)).catch(() => {});
+  }, []);
+  const save = (v: number) => run(async () => { setOk(false); await put('/api/settings/github', { credentialId: v }); setId(v); setOk(true); });
+  return (
+    <section className="card">
+      <h2>{t('github.title')}</h2>
+      <p className="small muted">{t('github.intro')}</p>
+      <div className="row">
+        <select id="github-token" value={id} onChange={(e) => save(Number(e.target.value))} disabled={busy} style={{ maxWidth: 320 }}>
+          <option value={0}>{t('github.none')}</option>
+          {creds.filter((c) => c.type === 'token').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <button className="btn subtle sm" type="button" onClick={() => setCreating(true)}>{t('github.new')}</button>
+        {ok && <span className="small muted">{t('github.saved')}</span>}
+      </div>
+      <ErrorAlert error={error} />
+      {creating && <CredentialModal cred={null} types={['token']} fromSetting defaultName="GitHub" onClose={() => setCreating(false)}
+        onSaved={(c) => { setCreating(false); setCreds((cur) => [...cur, c]); save(c.id); }} />}
     </section>
   );
 }
