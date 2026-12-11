@@ -482,6 +482,14 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   `GET /api/application/version` {current, latest} is the device's own check, `POST
   /api/application/update` installs (app restart only). Endpoints read from the real
   device's web UI bundle; login and update not yet run (no login given).
+- Synology 0.9.0 (beta, notify only): DSM Web API (`SYNO.API.Auth` v6 login with a DSM
+  admin without 2FA, `SYNO.DSM.Info`, `SYNO.Core.Package` list). Newest DSM per model from
+  www.synology.com `api/support/findDownloadInfo?product=<model>&major=&minor=` (asked for
+  the newest `pubVers` entry; `dsmRelease`, `dsmNewer` by build then Update number) with
+  the .pat URL and manual update steps in `meta.note` (older models like the DS418j are not
+  offered new DSM in Control Panel); packages compared with the download center list for
+  the installed major.minor (`centerPackages`). Helpers checked on the real download
+  center answer; DSM API calls not yet run (no DSM user given).
 - Docker 1.4.0: floating tags (latest, stable) without a version label are named by the
   release tag with the same digest among the newest 8 release tags (`versionTag`,
   setting `resolveTags`; sorting in `sortVersionTags`, tested). Updates carry

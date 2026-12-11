@@ -1,6 +1,7 @@
 package integrations
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -116,5 +117,39 @@ func TestNanoKVM(t *testing.T) {
 	c = runPure(t, "nanokvm", "appComponent", map[string]any{"current": "2.3.0", "latest": "2.3.0"})["component"].(map[string]any)
 	if c["updateAvailable"] != false {
 		t.Fatalf("current: %v", c)
+	}
+}
+
+func TestSynologyHelpers(t *testing.T) {
+	cur := runPure(t, "synology", "parseDsmVersion", "DSM 7.1.1-42962 Update 9")
+	if cur["text"] != "7.1.1-42962 Update 9" || fmt.Sprint(cur["minor"]) != "1" || fmt.Sprint(cur["update"]) != "9" {
+		t.Fatalf("parseDsmVersion = %v", cur)
+	}
+	// Shape of findDownloadInfo for DS418j, major=7 minor=4 (2026-12-11, trimmed).
+	info := map[string]any{"system": map[string]any{"detail": []any{map[string]any{"items": []any{map[string]any{
+		"key": "DSM", "type": "DSM", "build_ver": "7.4.1", "build_num": "90080", "latest_nano": 2,
+		"files": []any{map[string]any{"url": "https://global.synologydownload.com/download/DSM/release/7.4.1/90080/DSM_DS418j_90080.pat"}},
+		"notes": []any{map[string]any{"label": "release_notes", "url": "/releaseNote/DSM?model=DS418j#7_4"}},
+	}}}}}, "packages": map[string]any{"detail": []any{map[string]any{"items": []any{
+		map[string]any{"package": "HyperBackup", "version": "4.1.2-3456", "dname": "Hyper Backup", "notes": []any{map[string]any{"label": "release_notes", "url": "/releaseNote/HyperBackup"}}},
+		map[string]any{"package": "BetaThing", "version": "9.0", "beta": true},
+	}}}}}
+	rel := runPure(t, "synology", "dsmRelease", info)
+	if rel["version"] != "7.4.1-90080 Update 2" || rel["pat"] == "" || rel["notes"] != "https://www.synology.com/en-global/releaseNote/DSM?model=DS418j#7_4" {
+		t.Fatalf("dsmRelease = %v", rel)
+	}
+	if got := runPure(t, "synology", "dsmNewer", map[string]any{"installed": cur, "release": rel}); got["newer"] != true {
+		t.Fatalf("dsmNewer = %v", got)
+	}
+	same := runPure(t, "synology", "parseDsmVersion", "7.4.1-90080 Update 2")
+	if got := runPure(t, "synology", "dsmNewer", map[string]any{"installed": same, "release": rel}); got["newer"] != false {
+		t.Fatalf("dsmNewer same = %v", got)
+	}
+	pk := runPure(t, "synology", "centerPackages", info)
+	if hb, _ := pk["HyperBackup"].(map[string]any); hb == nil || hb["version"] != "4.1.2-3456" {
+		t.Fatalf("centerPackages = %v", pk)
+	}
+	if _, ok := pk["BetaThing"]; ok {
+		t.Fatal("beta package listed")
 	}
 }
