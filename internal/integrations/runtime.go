@@ -244,6 +244,7 @@ func (c *call) ctxObject() *goja.Object {
 
 	util := vm.NewObject()
 	util.Set("compareVersions", CompareVersions)
+	util.Set("opensslAES", func(plain, pass string) string { return OpenSSLAES(plain, pass) })
 	o.Set("util", util)
 
 	sshObj := vm.NewObject()

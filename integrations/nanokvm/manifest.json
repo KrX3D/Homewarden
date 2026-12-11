@@ -1,0 +1,73 @@
+{
+  "id": "nanokvm",
+  "version": "0.9.0",
+  "minCore": "0.1.0",
+  "name": {
+    "en": "NanoKVM",
+    "de": "NanoKVM"
+  },
+  "description": {
+    "en": "Beta. Sipeed NanoKVM over its web API: application version and the device's own update check. Updates install the new application from the NanoKVM (it restarts the app, not the attached host).",
+    "de": "Beta. Sipeed NanoKVM über seine Web-API: Version der Anwendung und die eigene Update-Prüfung des Geräts. Updates installieren die neue Anwendung vom NanoKVM aus (startet die App neu, nicht den angeschlossenen Rechner)."
+  },
+  "howto": {
+    "en": "1. The address of the device is the NanoKVM.\n2. Add the web UI login (user name and password, default admin) as a password credential and pick it under Login.\n3. The NanoKVM downloads updates itself from Sipeed's server, so it needs internet access.",
+    "de": "1. Die Adresse des Geräts ist der NanoKVM.\n2. Die Anmeldung der Weboberfläche (Benutzername und Passwort, Standard admin) als Zugangsdaten vom Typ Passwort anlegen und unter Anmeldung auswählen.\n3. Der NanoKVM lädt Updates selbst vom Server von Sipeed, er braucht also Internetzugang."
+  },
+  "connection": "http",
+  "permissions": {
+    "ssh": false,
+    "docker": false,
+    "httpDevice": true,
+    "httpHosts": []
+  },
+  "settings": [
+    {
+      "key": "login",
+      "type": "credential",
+      "credentialTypes": [
+        "password"
+      ],
+      "required": true,
+      "label": {
+        "en": "Login",
+        "de": "Anmeldung"
+      },
+      "help": {
+        "en": "User name and password of the NanoKVM web UI.",
+        "de": "Benutzername und Passwort der NanoKVM-Weboberfläche."
+      }
+    }
+  ],
+  "presence": {
+    "reach": {
+      "method": "ping"
+    },
+    "ready": {
+      "method": "tcp",
+      "port": 80
+    },
+    "settleSeconds": 30,
+    "intervalSeconds": 60
+  },
+  "capabilities": [
+    "detect",
+    "update"
+  ],
+  "entry": "main.js",
+  "files": [
+    "main.js"
+  ],
+  "icon": "icon.svg",
+  "ports": [
+    {
+      "target": "device",
+      "proto": "tcp",
+      "port": "80",
+      "note": {
+        "en": "NanoKVM web API",
+        "de": "NanoKVM-Web-API"
+      }
+    }
+  ]
+}
