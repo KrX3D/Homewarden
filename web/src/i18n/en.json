@@ -1084,6 +1084,7 @@
  "mon.dnsServersAuto": "empty = read from the device",
  "mon.dnsServersHint": "Comma separated. Leave empty to read them from the device below (SSH or agent: /etc/resolv.conf, on Windows the network adapters). Enter them by hand for devices without a shell, e.g. Home Assistant OS (Settings, System, Network).",
  "mon.resolversIntro": "Homewarden asks every DNS server of the host for every name. Down when a server does not know a name (e.g. 1.1.1.1 listed next to AdGuard returns NXDOMAIN for internal names, so the host fails now and then) or two servers answer with different addresses. Servers Homewarden cannot reach are noted but only count when none answers; local ones like 127.0.0.1 are skipped.",
+ "factWarn.auto_update_overlap": "CA Auto Update is installed. If it also updates plugins or containers, it and Homewarden act on the same items: let only one of them update automatically.",
  "hold.menu": "Hold…",
  "hold.skip": "Skip this version",
  "hold.snooze": "Snooze {n} days",

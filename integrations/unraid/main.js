@@ -192,6 +192,7 @@ var DRIFT_SH = [
   'echo @@agents; ls /boot/config/plugins/dynamix/notifications/agents/ 2>/dev/null',
   'echo @@templates; for f in /boot/config/plugins/dockerMan/templates-user/my-*.xml; do [ -f "$f" ] || continue; sed -n "s:.*<Name>\\(.*\\)</Name>.*:\\1:p" "$f" | head -n 1; done',
   "echo @@all; docker ps -a --format '{{.Names}}' 2>/dev/null",
+  'echo @@caau; [ -f /boot/config/plugins/ca.update.applications.plg ] && echo installed',
   "echo @@dockerimg; df -P /var/lib/docker 2>/dev/null | awk 'NR==2{print $1, $5}'",
   "echo @@docker; ids=$(docker ps -q 2>/dev/null); [ -z \"$ids\" ] || docker inspect --format '{{.Name}}|{{.Config.Image}}|{{if .State.Health}}1{{else}}0{{end}}|{{range .Mounts}}{{.Type}}={{.Source}};{{end}}|{{.HostConfig.Privileged}}' $ids 2>/dev/null",
   'true'
@@ -281,8 +282,11 @@ function driftFindings(ctx, input) {
   var img = ((sec.dockerimg || [])[0] || '').split(/\s+/);
   if (limit > 0 && /^\/dev\/loop/.test(img[0] || '') && parseInt(img[1], 10) >= limit && !skip('docker.img', 'full')) add('docker_img_full', parseInt(img[1], 10) + '%');
 
+  // CA Auto Update installed: it and Homewarden may update the same plugins/containers.
+  if ((sec.caau || []).indexOf('installed') >= 0 && !skip('ca.update.applications', 'overlap')) add('auto_update_overlap', 'CA Auto Update (ca.update.applications)');
+
   var order = ['public_flash', 'public_shares', 'smb1_on', 'upnp_on', 'autostart_off', 'no_healthcheck', 'latest_tag', 'stale_share_cfg',
-    'privileged', 'no_notify_agent', 'stale_template', 'docker_img_full'];
+    'privileged', 'no_notify_agent', 'stale_template', 'docker_img_full', 'auto_update_overlap'];
   var out = { warnings: [], details: {} };
   order.forEach(function (code) {
     var l = found[code];
@@ -291,6 +295,46 @@ function driftFindings(ctx, input) {
     out.warnings.push(code);
     out.details[code] = l.length > 12 ? l.slice(0, 12).join(', ') + ' +' + (l.length - 12) : l.join(', ');
   });
+  return out;
+}
+
+// ---- changelogs
+//
+// "plugin check" leaves the newest .plg in /tmp/plugins; its <CHANGES> section is the
+// plugin's own release notes (newest first). Fallback: the installed .plg.
+function xmlText(s) {
+  return s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'").replace(/&#(\d+);/g, function (_, n) { return String.fromCharCode(Number(n)); }).replace(/&amp;/g, '&');
+}
+
+// Pure, tested: the <CHANGES> text of a .plg (entities from its DOCTYPE resolved)
+// and its pluginURL/support link.
+function plgChanges(ctx, input) {
+  var text = String(input.text || '');
+  var ent = {};
+  text.replace(/<!ENTITY\s+(\w+)\s+"([^"]*)"/g, function (_, k, v) { ent[k] = v; return ''; });
+  var expand = function (s) {
+    for (var i = 0; i < 3; i++) s = s.replace(/&(\w+);/g, function (m, k) { return ent[k] !== undefined ? ent[k] : m; });
+    return s;
+  };
+  var m = /<CHANGES>([\s\S]*?)<\/CHANGES>/.exec(text);
+  var changes = m ? xmlText(expand(m[1])).replace(/^\s*\n/, '').replace(/\s+$/, '') : '';
+  var lines = changes.split('\n');
+  var ind = null;
+  lines.forEach(function (l) { if (l.trim()) { var n = /^\s*/.exec(l)[0].length; if (ind === null || n < ind) ind = n; } });
+  if (ind) changes = lines.map(function (l) { return l.slice(ind); }).join('\n');
+  if (changes.length > 20000) changes = changes.slice(0, 20000) + '\n…';
+  var u = /\bsupport="([^"]+)"/.exec(text);
+  var url = u ? expand(u[1]) : '';
+  return { text: changes, url: /^https?:\/\//.test(url) ? url : '' };
+}
+
+function changelog(ctx, id) {
+  var file = id === 'os' ? 'unRAIDServer.plg' : id.indexOf('plg:') === 0 ? id.slice(4) : '';
+  if (!/^[A-Za-z0-9._\-]+\.plg$/.test(file)) return { text: '', url: '' };
+  var raw = sh(ctx, 'cat /tmp/plugins/' + file + ' 2>/dev/null || cat /boot/config/plugins/' + file + ' 2>/dev/null', 30).stdout;
+  var out = plgChanges(ctx, { text: raw });
+  if (id === 'os') out.url = 'https://docs.unraid.net/unraid-os/release-notes/';
   return out;
 }
 
