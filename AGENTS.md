@@ -200,6 +200,14 @@ decision is made or changed, update it in the same PR.
   SSID, signal, VLAN, uptime) on each scan of the console; `importClients` only decides
   whether unknown clients also land in the inbox. A discovered entry matching the
   parent itself (the UDM in its own device list) is skipped.
+- UniFi 0.11.0: the Network application row compares sysinfo `version` with Ubiquiti's
+  release list (public GraphQL at community.svc.ui.com, the API behind
+  community.ui.com/releases; `pickNetworkRelease`, setting `releaseCheck` GA|RC|off) and
+  links the release page as `meta.changelog`; firmware rows get the link of the matching
+  release (`matchFirmwareRelease`). Release notes text is not in that API (content is
+  null), so the changelog is a link. The app stays notify-only: UniFi OS refuses app
+  updates with an API key (401), the local-login endpoint is undocumented, and major
+  versions change the firewall model (ZBF), so the user updates it in UniFi OS.
 - UniFi `call()` turns connection errors into a hint that UniFi belongs on the console
   (users picked it on other devices to get network info).
 - Network scan renames known devices whose name looks generated (container id, IP)
