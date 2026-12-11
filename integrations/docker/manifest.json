@@ -1,6 +1,6 @@
 {
   "id": "docker",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "minCore": "0.1.0",
   "name": {
     "en": "Docker host",

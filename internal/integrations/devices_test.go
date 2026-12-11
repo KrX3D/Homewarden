@@ -54,3 +54,14 @@ func TestHBRFFirmwareComponent(t *testing.T) {
 		t.Fatalf("n/a: %v", c)
 	}
 }
+
+func TestDockerUnusedImages(t *testing.T) {
+	res := runPure(t, "docker", "unusedImages", map[string]any{
+		"images":     []map[string]any{{"Id": "sha256:a", "Containers": -1}, {"Id": "sha256:b", "Containers": -1}, {"Id": "sha256:c", "Containers": 1}},
+		"containers": []map[string]any{{"ImageID": "sha256:b", "State": "exited"}},
+	})
+	imgs := res["images"].([]any)
+	if len(imgs) != 1 || imgs[0].(map[string]any)["Id"] != "sha256:a" {
+		t.Fatalf("got %v", imgs)
+	}
+}
