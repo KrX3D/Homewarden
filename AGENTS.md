@@ -307,6 +307,13 @@ decision is made or changed, update it in the same PR.
   `suggestFor` in monitors.tsx): known web UIs (HA, OctoPrint, Proxmox, PBS, UniFi,
   DeployDeck) get HTTP, else the device's tcp ready port, else ping. Online devices are
   preselected; hidden suggestions are a per-browser convenience in localStorage.
+- Changelogs: `ChangelogModal` renders Markdown (`components/markdown.tsx`: headings,
+  lists, code, quotes, links http(s) only, React elements, no innerHTML) when the text
+  looks like Markdown, else a `pre` (Debian changelogs). The button shows for every row
+  with `meta.changelog`, also without the `changelog` capability; then
+  `GET /api/devices/{id}/changelog` fetches GitHub release notes for GitHub release
+  links (`githubReleasesAPI`) and returns other links bare. Also on the Updates page.
+  Proxmox/PBS packages: API `apt/changelog`; Windows Update rows link the KB article.
 - `Modal`: fixed title, own-scrolling body (`min-width: 0`, so wide `pre`/tables stay
   inside), footer always visible. `wide` for scripts, changelogs, scan results.
 
