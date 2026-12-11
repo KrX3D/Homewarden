@@ -1,18 +1,18 @@
 {
   "id": "tasmota",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "minCore": "0.1.0",
   "name": {
     "en": "Tasmota",
     "de": "Tasmota"
   },
   "description": {
-    "en": "Beta. Tasmota devices over the HTTP command API: firmware, build variant, hardware, Wi-Fi. Compared with the newest arendst/Tasmota release. Update with Upgrade 1 from the device's own OtaUrl, only offered when OtaUrl is a download URL (custom builds with a note there stay notify only).",
-    "de": "Beta. Tasmota-Geräte über die HTTP-Befehls-API: Firmware, Build-Variante, Hardware, WLAN. Verglichen mit der neuesten arendst/Tasmota-Version. Update mit Upgrade 1 von der eigenen OtaUrl des Geräts, nur angeboten, wenn die OtaUrl eine Download-Adresse ist (eigene Builds mit einem Hinweis dort bleiben nur Hinweis)."
+    "en": "Beta. Tasmota devices over the HTTP command API: firmware, build variant, hardware, Wi-Fi. Compared with the newest arendst/Tasmota release. Update with Upgrade 1 from the device's own OtaUrl, only offered when OtaUrl is a download URL (custom builds with a note there stay notify only). bitShake SMR builds also show the add-on version (notify only, updated on the device).",
+    "de": "Beta. Tasmota-Geräte über die HTTP-Befehls-API: Firmware, Build-Variante, Hardware, WLAN. Verglichen mit der neuesten arendst/Tasmota-Version. Update mit Upgrade 1 von der eigenen OtaUrl des Geräts, nur angeboten, wenn die OtaUrl eine Download-Adresse ist (eigene Builds mit einem Hinweis dort bleiben nur Hinweis). bitShake-SMR-Builds zeigen auch die Version des Add-ons (nur Hinweis, Update auf dem Gerät)."
   },
   "howto": {
-    "en": "1. The address of the device is the Tasmota device.\n2. If a web admin password is set (Configuration, Other), add it as a password credential (user admin) and pick it under Web password.\n3. Updates install from the OtaUrl set on the device (Firmware Upgrade page). Custom builds (SML, bitShake): leave a note instead of a URL in OtaUrl and Homewarden only reports new versions.",
-    "de": "1. Die Adresse des Geräts ist das Tasmota-Gerät.\n2. Ist ein Web-Admin-Passwort gesetzt (Configuration, Other), es als Zugangsdaten vom Typ Passwort (Benutzer admin) anlegen und unter Web-Passwort auswählen.\n3. Updates werden von der OtaUrl des Geräts installiert (Seite Firmware Upgrade). Eigene Builds (SML, bitShake): statt einer Adresse einen Hinweis in die OtaUrl schreiben, dann meldet Homewarden neue Versionen nur."
+    "en": "1. The address of the device is the Tasmota device.\n2. If a web admin password is set (Configuration, Other), add it as a password credential (user admin) and pick it under Web password.\n3. Updates install from the OtaUrl set on the device (Firmware Upgrade page). Custom builds (SML, bitShake): leave a note instead of a URL in OtaUrl and Homewarden only reports new versions.\n4. bitShake SMR (smart meter reader): Homewarden shows Tasmota and the SMR add-on, but you update both on the device page /bitshake (Update). That page loads from smr-ota.bitshake.de; allow it in AdGuard if it is blocked.",
+    "de": "1. Die Adresse des Geräts ist das Tasmota-Gerät.\n2. Ist ein Web-Admin-Passwort gesetzt (Configuration, Other), es als Zugangsdaten vom Typ Passwort (Benutzer admin) anlegen und unter Web-Passwort auswählen.\n3. Updates werden von der OtaUrl des Geräts installiert (Seite Firmware Upgrade). Eigene Builds (SML, bitShake): statt einer Adresse einen Hinweis in die OtaUrl schreiben, dann meldet Homewarden neue Versionen nur.\n4. bitShake SMR (Stromzähler-Lesekopf): Homewarden zeigt Tasmota und das SMR-Add-on, aktualisiert werden beide auf der Geräteseite /bitshake (Update). Diese Seite lädt von smr-ota.bitshake.de; in AdGuard freigeben, falls blockiert."
   },
   "connection": "http",
   "permissions": {
@@ -20,7 +20,8 @@
     "docker": false,
     "httpDevice": true,
     "httpHosts": [
-      "api.github.com"
+      "api.github.com",
+      "smr-ota.bitshake.de"
     ]
   },
   "settings": [
