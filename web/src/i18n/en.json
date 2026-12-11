@@ -1084,6 +1084,11 @@
  "mon.dnsServersAuto": "empty = read from the device",
  "mon.dnsServersHint": "Comma separated. Leave empty to read them from the device below (SSH or agent: /etc/resolv.conf, on Windows the network adapters). Enter them by hand for devices without a shell, e.g. Home Assistant OS (Settings, System, Network).",
  "mon.resolversIntro": "Homewarden asks every DNS server of the host for every name. Down when a server does not know a name (e.g. 1.1.1.1 listed next to AdGuard returns NXDOMAIN for internal names, so the host fails now and then) or two servers answer with different addresses. Servers Homewarden cannot reach are noted but only count when none answers; local ones like 127.0.0.1 are skipped.",
+ "github.title": "GitHub token",
+ "github.intro": "Optional. Integrations look up release notes and latest versions on GitHub; without a token GitHub allows 60 requests an hour per IP, with one 5000. Only read requests to api.github.com use it. A fine-grained token with no extra permissions (public repositories, read only) is enough.",
+ "github.none": "No token",
+ "github.new": "New token",
+ "github.saved": "Saved",
  "hold.menu": "Hold…",
  "hold.skip": "Skip this version",
  "hold.snooze": "Snooze {n} days",
@@ -1098,5 +1103,6 @@
  "auto.skipMajor": "Leave major version jumps (1.x to 2.x) to a manual update",
  "error.invalid_days": "The number of days must be between 1 and 365.",
  "error.invalid_mode": "Unknown hold mode.",
- "error.no_update": "This component has no update to skip."
+ "error.no_update": "This component has no update to skip.",
+ "factWarn.auto_update_overlap": "CA Auto Update is installed. If it also updates plugins or containers, it and Homewarden act on the same items: let only one of them update automatically."
 }

@@ -35,6 +35,32 @@ type Host struct {
 	Exec func(cmd string, sudo bool) (stdout string, code int)
 }
 
+// GitHubSetting is the "github" setting: a token credential for GitHub API reads.
+type GitHubSetting struct {
+	CredentialID int64 `json:"credentialId"`
+}
+
+// GitHubToken returns the decrypted GitHub token from Settings, or "".
+func (h *Host) GitHubToken(ctx context.Context) string {
+	if h == nil || h.St == nil || h.Vault == nil {
+		return ""
+	}
+	raw, _ := h.St.GetSetting(ctx, "github", "")
+	var g GitHubSetting
+	if raw == "" || json.Unmarshal([]byte(raw), &g) != nil || g.CredentialID == 0 {
+		return ""
+	}
+	cred, err := h.St.Credential(ctx, g.CredentialID)
+	if err != nil {
+		return ""
+	}
+	tok, err := h.Vault.DecryptString(cred.Secret)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(tok)
+}
+
 // Settings returns the integration settings stored in a device's config.
 func Settings(d store.Device) map[string]any {
 	var cfg struct {
@@ -443,6 +469,14 @@ func (c *call) httpRequest(o httpOpts) map[string]any {
 	}
 	for k, v := range o.Headers {
 		req.Header.Set(k, v)
+	}
+	// Read-only GitHub lookups (release notes, latest versions) use the token from
+	// Settings, GitHub token: 5000 instead of 60 requests an hour. Never for writes,
+	// never when the integration brings its own Authorization.
+	if u.Hostname() == "api.github.com" && (o.Method == "GET" || o.Method == "HEAD") && req.Header.Get("Authorization") == "" {
+		if tok := c.host.GitHubToken(c.ctx); tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
 	}
 	if isJSON && req.Header.Get("Content-Type") == "" {
 		req.Header.Set("Content-Type", "application/json")
