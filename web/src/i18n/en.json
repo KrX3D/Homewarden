@@ -1105,5 +1105,10 @@
  "github.none": "No token",
  "github.new": "New token",
  "github.saved": "Saved",
- "factWarn.auto_update_overlap": "CA Auto Update is installed. If it also updates plugins or containers, it and Homewarden act on the same items: let only one of them update automatically."
+ "factWarn.auto_update_overlap": "CA Auto Update is installed. If it also updates plugins or containers, it and Homewarden act on the same items: let only one of them update automatically.",
+ "upd.updating": "updating",
+ "upd.waiting": "Waiting for the device (one job per device at a time)…",
+ "upd.starting": "Starting…",
+ "upd.activityHint": "Every running job with its live log is on the Activity page.",
+ "upd.openActivity": "Open Activity"
 }

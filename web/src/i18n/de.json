@@ -1105,5 +1105,10 @@
  "github.none": "Kein Token",
  "github.new": "Neuer Token",
  "github.saved": "Gespeichert",
- "factWarn.auto_update_overlap": "CA Auto Update ist installiert. Aktualisiert es ebenfalls Plugins oder Container, arbeiten es und Homewarden an denselben Dingen: nur eines von beiden automatisch aktualisieren lassen."
+ "factWarn.auto_update_overlap": "CA Auto Update ist installiert. Aktualisiert es ebenfalls Plugins oder Container, arbeiten es und Homewarden an denselben Dingen: nur eines von beiden automatisch aktualisieren lassen.",
+ "upd.updating": "wird aktualisiert",
+ "upd.waiting": "Wartet auf das Gerät (ein Job pro Gerät gleichzeitig)…",
+ "upd.starting": "Startet…",
+ "upd.activityHint": "Alle laufenden Jobs mit Live-Log stehen auf der Seite Aktivität.",
+ "upd.openActivity": "Aktivität öffnen"
 }

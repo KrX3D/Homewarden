@@ -73,10 +73,17 @@ function UpdatesPage() {
   useEffect(() => { load(); }, [load]);
   useEvents({
     'device.software': load,
-    'job.status': (e: { id: number; status: JobStatus }) => setStarted((cur) => {
-      const hit = Object.entries(cur).find(([, j]) => j.id === e.id);
-      return hit ? { ...cur, [hit[0]]: { ...hit[1], status: e.status } } : cur;
-    }),
+    'job.status': (e: { id: number; status: JobStatus }) => {
+      setStarted((cur) => {
+        const hit = Object.entries(cur).find(([, j]) => j.id === e.id);
+        return hit ? { ...cur, [hit[0]]: { ...hit[1], status: e.status } } : cur;
+      });
+      // Finished: fetch the job once more for its result (error, reason).
+      if (e.status !== 'running' && e.status !== 'queued') get<Job>(`/api/jobs/${e.id}`).then((j) => setStarted((cur) => {
+        const hit = Object.entries(cur).find(([, x]) => x.id === j.id);
+        return hit ? { ...cur, [hit[0]]: j } : cur;
+      })).catch(() => {});
+    },
   }, load);
 
   if (!data) return <Spinner />;
@@ -99,16 +106,12 @@ function UpdatesPage() {
         {data.components.length > 0 && <span className="muted">{t('updates.summary', { n: active, d: devices.length, s: security })}</span>}
       </div>
       {/* Started here: stays visible even when the device has no updates left afterwards. */}
-      {Object.values(started).map((job) => (
-        <div key={job.id} className={'alert row ' + (job.status === 'failed' ? 'error' : job.status === 'blocked' ? 'warn' : job.status === 'success' ? 'ok' : 'info')}>
-          {(job.status === 'running' || job.status === 'queued') && <Spinner />}
-          <span className="grow"><strong>{job.deviceName}</strong>: {t('upd.started.' + job.status)}</span>
-          <Link to={`/activity/${job.id}`} className="small">{t('sw.showLog')}</Link>
-          {job.status !== 'running' && job.status !== 'queued' && (
-            <button className="btn subtle sm" type="button" aria-label={t('common.close')} onClick={() => setStarted((cur) => { const n = { ...cur }; delete n[job.deviceId!]; return n; })}>×</button>
-          )}
-        </div>
+      {Object.values(started).filter((job) => !byDevice.has(job.deviceId!)).map((job) => (
+        <JobProgress key={job.id} job={job} onClose={() => setStarted((cur) => { const n = { ...cur }; delete n[job.deviceId!]; return n; })} />
       ))}
+      {Object.values(started).some((j) => j.status === 'running' || j.status === 'queued') && (
+        <p className="small muted" style={{ margin: 0 }}>{t('upd.activityHint')} <Link to="/activity">{t('upd.openActivity')}</Link></p>
+      )}
       {devices.length === 0 ? (
         <div className="card empty"><IconUpdates /><h2>{t('updates.emptyTitle')}</h2><p>{t('updates.emptyText')}</p></div>
       ) : devices.map((d) => {
@@ -123,7 +126,8 @@ function UpdatesPage() {
               <h2 className="grow"><Link to={`/devices/${d.id}`} style={{ color: 'inherit', textDecoration: 'none' }}>{d.name}</Link></h2>
               <span className="muted small">{t('updates.count', { n: comps.length })}</span>
             </div>
-            <ComponentTable comps={shown} selected={sel} onToggle={can('updates.run') ? (id) => toggle(d.id, id) : undefined}
+            {started[d.id] && <JobProgress job={started[d.id]} onClose={() => setStarted((cur) => { const n = { ...cur }; delete n[d.id]; return n; })} />}
+            <ComponentTable comps={shown} selected={sel} onToggle={can('updates.run') ? (id) => toggle(d.id, id) : undefined} updating={jobTargets(started[d.id])}
               onHold={can('updates.run') ? (c, mode, days) => hold(d.id, c, mode, days) : undefined}
               onChangelog={setLogFor} changelogCap={!!integrations.find((i) => i.id === d.kind)?.capabilities.includes('changelog')} />
             {comps.length > 12 && (
@@ -210,6 +214,53 @@ export function UpdateModal({ device, comps, all, busyCheck, onClose, onStarted 
   );
 }
 
+/**
+ * Live state of one job: spinner, the last log line as it arrives, elapsed time and
+ * a link to the full log. Finished jobs show their outcome.
+ */
+export function JobProgress({ job, onClose }: { job: Job; onClose?: () => void }) {
+  const t = useT();
+  const [line, setLine] = useState('');
+  const [, tick] = useState(0);
+  const active = job.status === 'running' || job.status === 'queued';
+  useEvents({
+    'job.log': (e: { id: number; text: string }) => {
+      if (e.id !== job.id) return;
+      const l = e.text.trim().split('\n').pop() ?? '';
+      if (l) setLine(l.replace(/^\d\d:\d\d:\d\d\s+/, ''));
+    },
+  });
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [active]);
+  const since = job.startedAt ?? job.createdAt;
+  const secs = Math.max(0, Math.floor(Date.now() / 1000) - since);
+  const cls = job.status === 'failed' ? 'error' : job.status === 'blocked' || job.status === 'cancelled' ? 'warn' : job.status === 'success' ? 'ok' : 'info';
+  const why = !active && job.result ? (job.result.error || job.result.reason || '') : '';
+  return (
+    <div className={'alert ' + cls} role="status">
+      <div className="row" style={{ gap: 8 }}>
+        {active && <Spinner />}
+        <strong className="grow">{job.title || job.deviceName}: {t('upd.started.' + job.status)}</strong>
+        {active && <span className="small muted mono">{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</span>}
+        <Link to={`/activity/${job.id}`} className="small">{t('sw.showLog')}</Link>
+        {!active && onClose && <button className="btn subtle sm" type="button" aria-label={t('common.close')} onClick={onClose}>×</button>}
+      </div>
+      {active && <div className="mono small ellipsis" style={{ marginTop: 4, opacity: 0.85 }}>{line || (job.status === 'queued' ? t('upd.waiting') : t('upd.starting'))}</div>}
+      {why && <div className="small" style={{ marginTop: 4 }}>{why}</div>}
+    </div>
+  );
+}
+
+/** Component ids an update job works on ("*" = every updatable one). */
+function jobTargets(job: Job | undefined): Set<string> | 'all' | null {
+  if (!job || (job.status !== 'running' && job.status !== 'queued') || job.type !== 'update') return null;
+  const ids: string[] = (job.params?.components ?? []).map((c: string) => c.split('@')[0]);
+  return ids.includes('*') ? 'all' : new Set(ids);
+}
+
 /** The outcome of the newest update job, when it did not succeed. */
 export function LastUpdateProblem({ jobs }: { jobs: Job[] }) {
   const t = useT();
@@ -253,8 +304,10 @@ function HoldSelect({ c, onHold }: { c: Component; onHold: (c: Component, mode: 
   );
 }
 
-function ComponentTable({ comps, selected, onToggle, onChangelog, changelogCap, onChoose, onHold }: {
+function ComponentTable({ comps, selected, onToggle, onChangelog, changelogCap, onChoose, onHold, updating }: {
   comps: Component[]; selected?: Set<string>; onToggle?: (id: string) => void;
+  /** Components a running update works on. */
+  updating?: Set<string> | 'all' | null;
   /** Opens the changelog; changelogCap = the integration has changelog() (else only rows with a meta.changelog link). */
   onChangelog?: (c: Component) => void; changelogCap?: boolean; onChoose?: (c: Component) => void;
   onHold?: (c: Component, mode: HoldMode, days?: number) => void;
@@ -275,6 +328,7 @@ function ComponentTable({ comps, selected, onToggle, onChangelog, changelogCap, 
                 <span className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
                   {c.security && c.updateAvailable && <span className="pill crit">{t('sw.security')}</span>}
                   {!c.updatable && c.updateAvailable && <span className="pill off" title={t('sw.notifyOnlyHint')}>{t('sw.notifyOnly')}</span>}
+                  {updating && c.updateAvailable && c.updatable && (updating === 'all' || updating.has(c.id)) && <span className="pill info"><Spinner /> {t('upd.updating')}</span>}
                   <WarningPill c={c} />
                   <HoldPill c={c} />
                   {onChangelog && c.group !== 'action' && ((changelogCap && (c.updateAvailable || c.group === 'container')) || c.meta?.changelog) ? <button type="button" className="btn subtle sm" onClick={() => onChangelog(c)}>{t('sw.changelog')}</button>
@@ -441,6 +495,9 @@ function SoftwareCard({ device }: { device: Device }) {
   if (!sw) return <section className="card"><Spinner /></section>;
 
   const running = sw.jobs.find((j) => j.status === 'running' || j.status === 'queued');
+  // A successful update of the last 10 minutes stays visible (failures: LastUpdateProblem).
+  const lastUpd = [...sw.jobs].filter((j) => j.type === 'update').sort((a, b) => b.id - a.id)[0];
+  const recentOk = lastUpd && lastUpd.status === 'success' && (lastUpd.finishedAt ?? 0) > Date.now() / 1000 - 600 ? lastUpd : undefined;
   const pending = sw.components.filter((c) => c.updateAvailable && c.updatable);
   const unheld = pending.filter((c) => !c.hold);
   const hold = (c: Component, mode: HoldMode, days?: number) => run(async () => { await put(`/api/devices/${device.id}/hold`, { component: c.id, mode, days }); load(); });
@@ -455,7 +512,7 @@ function SoftwareCard({ device }: { device: Device }) {
         {sw.facts.scannedAt > 0 && <span className="small muted">{t('sw.scanned', { ago: formatAgo(lang, sw.facts.scannedAt) })}</span>}
         <button className="btn ghost sm" type="button" onClick={scan} disabled={busy || !!running}><IconRefresh />{t('sw.scanNow')}</button>
       </div>
-      {running && <div className="alert info row"><Spinner /><span>{running.title}</span><Link to={`/activity/${running.id}`} className="small">{t('sw.showLog')}</Link></div>}
+      {running ? <JobProgress job={running} /> : recentOk && <JobProgress job={recentOk} />}
       {sw.facts.error && <div className="alert error">{t('sw.scanFailed')}: {sw.facts.error}</div>}
       {!running && <LastUpdateProblem jobs={sw.jobs} />}
       {facts.eolPassed && <div className="alert warn">{t('sw.eol', { date: facts.eol })}</div>}
@@ -471,7 +528,7 @@ function SoftwareCard({ device }: { device: Device }) {
             <span style={{ flex: 1 }} />
             {sw.components.length > 10 && <input id="sw-filter" type="text" placeholder={t('sw.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} style={{ maxWidth: 220 }} />}
           </div>
-          <ComponentTable comps={comps} selected={selected} onToggle={can('updates.run') ? toggle : undefined}
+          <ComponentTable comps={comps} selected={selected} onToggle={can('updates.run') ? toggle : undefined} updating={jobTargets(running)}
             onChangelog={setLogFor} changelogCap={integ.capabilities.includes('changelog')}
             onChoose={integ.capabilities.includes('choose') && can('updates.run') ? setChooseFor : undefined}
             onHold={can('updates.run') ? hold : undefined} />
