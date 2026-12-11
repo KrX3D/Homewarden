@@ -1,0 +1,111 @@
+{
+  "id": "synology",
+  "version": "0.9.0",
+  "minCore": "0.1.0",
+  "name": {
+    "en": "Synology DSM",
+    "de": "Synology DSM"
+  },
+  "description": {
+    "en": "Beta. Synology NAS over the DSM Web API: DSM version, model, temperature, installed packages. Newest DSM and package versions from Synology's download center for the model, so updates show even when Control Panel does not offer them (older models). Notify only: the DSM row names the exact .pat and the manual update steps.",
+    "de": "Beta. Synology-NAS über die DSM-Web-API: DSM-Version, Modell, Temperatur, installierte Pakete. Neueste DSM- und Paketversionen aus dem Download-Zentrum von Synology für das Modell, damit Updates auch erscheinen, wenn die Systemsteuerung sie nicht anbietet (ältere Modelle). Nur Hinweis: die DSM-Zeile nennt die genaue .pat-Datei und die Schritte für das manuelle Update."
+  },
+  "howto": {
+    "en": "1. In DSM, Control Panel, User & Group: create a user for Homewarden in the administrators group (DSM reads packages only for admins). Turn 2-step verification off for this user.\n2. Add its user name and password as a password credential and pick it under DSM user.\n3. Port: 5000 for HTTP, 5001 with HTTPS on (self-signed certificates are accepted).\n4. DSM updates: Homewarden shows the newest version for your model and the .pat link. Install it in Control Panel, Update & Restore, Manual DSM Update.",
+    "de": "1. In DSM, Systemsteuerung, Benutzer und Gruppe: einen Benutzer für Homewarden in der Gruppe administrators anlegen (DSM liefert Pakete nur für Admins). Die 2-Faktor-Anmeldung für diesen Benutzer ausschalten.\n2. Benutzername und Passwort als Zugangsdaten vom Typ Passwort anlegen und unter DSM-Benutzer auswählen.\n3. Port: 5000 für HTTP, 5001 mit HTTPS an (selbstsignierte Zertifikate werden akzeptiert).\n4. DSM-Updates: Homewarden zeigt die neueste Version für das Modell und den .pat-Link. Installieren in Systemsteuerung, Aktualisieren und Wiederherstellen, Manuelles DSM-Update."
+  },
+  "connection": "http",
+  "permissions": {
+    "ssh": false,
+    "docker": false,
+    "httpDevice": true,
+    "httpHosts": [
+      "www.synology.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "login",
+      "type": "credential",
+      "credentialTypes": [
+        "password"
+      ],
+      "required": true,
+      "label": {
+        "en": "DSM user",
+        "de": "DSM-Benutzer"
+      },
+      "help": {
+        "en": "A DSM administrator without 2-step verification.",
+        "de": "Ein DSM-Administrator ohne 2-Faktor-Anmeldung."
+      }
+    },
+    {
+      "key": "port",
+      "type": "number",
+      "default": 5000,
+      "scope": "device",
+      "label": {
+        "en": "Port",
+        "de": "Port"
+      },
+      "help": {
+        "en": "DSM web port: 5000 (HTTP) or 5001 (HTTPS).",
+        "de": "DSM-Webport: 5000 (HTTP) oder 5001 (HTTPS)."
+      }
+    },
+    {
+      "key": "https",
+      "type": "bool",
+      "default": false,
+      "scope": "device",
+      "label": {
+        "en": "HTTPS",
+        "de": "HTTPS"
+      },
+      "help": {
+        "en": "Use HTTPS (port 5001).",
+        "de": "HTTPS verwenden (Port 5001)."
+      }
+    }
+  ],
+  "presence": {
+    "reach": {
+      "method": "ping"
+    },
+    "ready": {
+      "method": "tcp",
+      "port": 5000
+    },
+    "settleSeconds": 60,
+    "intervalSeconds": 60
+  },
+  "capabilities": [
+    "detect"
+  ],
+  "entry": "main.js",
+  "files": [
+    "main.js"
+  ],
+  "icon": "icon.svg",
+  "ports": [
+    {
+      "target": "device",
+      "proto": "tcp",
+      "port": "5000, 5001",
+      "note": {
+        "en": "DSM Web API",
+        "de": "DSM-Web-API"
+      }
+    },
+    {
+      "target": "internet",
+      "proto": "tcp",
+      "port": "443",
+      "note": {
+        "en": "www.synology.com (download center)",
+        "de": "www.synology.com (Download-Zentrum)"
+      }
+    }
+  ]
+}

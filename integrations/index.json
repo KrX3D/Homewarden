@@ -17,6 +17,7 @@
     { "id": "tasmota", "version": "0.9.1", "path": "tasmota" },
     { "id": "slzb", "version": "0.9.0", "path": "slzb" },
     { "id": "hb-rf-eth", "version": "0.9.0", "path": "hb-rf-eth" },
-    { "id": "nanokvm", "version": "0.9.0", "path": "nanokvm" }
+    { "id": "nanokvm", "version": "0.9.0", "path": "nanokvm" },
+    { "id": "synology", "version": "0.9.0", "path": "synology" }
   ]
 }
