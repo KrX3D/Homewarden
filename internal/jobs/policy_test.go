@@ -120,3 +120,21 @@ func TestHoldsAndAvailableSince(t *testing.T) {
 		t.Fatal("hold not cleared")
 	}
 }
+
+func TestAutoScanDue(t *testing.T) {
+	none := store.PresenceConfig{Reach: store.ProbeConfig{Method: "none"}}
+	ping := store.PresenceConfig{Reach: store.ProbeConfig{Method: "ping"}}
+	for _, c := range []struct {
+		d    store.Device
+		want bool
+	}{
+		{store.Device{State: store.StateReady, Presence: ping}, true},
+		{store.Device{State: store.StateUnknown, Presence: ping}, false},
+		{store.Device{State: store.StateUnknown, Presence: none}, true},  // Docker host below Unraid
+		{store.Device{State: store.StateOffline, Presence: none}, false}, // stopped container
+	} {
+		if got := AutoScanDue(c.d); got != c.want {
+			t.Errorf("%+v: got %v", c.d, got)
+		}
+	}
+}

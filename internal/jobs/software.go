@@ -641,7 +641,7 @@ func (s *Software) AutoScan(ctx context.Context) {
 				continue
 			}
 			for _, d := range devs {
-				if d.State != store.StateReady {
+				if !AutoScanDue(d) {
 					continue
 				}
 				if _, ok := s.Reg.Get(d.Kind); !ok {
@@ -656,6 +656,14 @@ func (s *Software) AutoScan(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// AutoScanDue reports whether the periodic rescan covers a device: ready devices,
+// and devices without a presence check (reach "none") whose state nobody sets, e.g. a
+// Docker host below an Unraid server. Those stay "unknown" forever and were never
+// rescanned, so their update list went stale.
+func AutoScanDue(d store.Device) bool {
+	return d.State == store.StateReady || (d.Presence.Reach.Method == "none" && d.State == store.StateUnknown)
 }
 
 // OnReady is hooked to presence: a device that just finished booting gets scanned,
