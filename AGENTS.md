@@ -476,6 +476,12 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   (`smrManifestVersion`; field names guessed, the manifest answers 403 outside the device's
   update page). Tasmota and the add-on are updated together on the device; Upgrade 1 is
   refused for bitShake builds.
+- NanoKVM 0.9.0 (beta): web API, login `POST /api/auth/login` with the password encrypted
+  like the web UI (`ctx.util.opensslAES(plain, key)` = CryptoJS AES / openssl -md md5
+  format, key `nanokvm-sipeed-2024` from its frontend), session = cookie `nano-kvm-token`.
+  `GET /api/application/version` {current, latest} is the device's own check, `POST
+  /api/application/update` installs (app restart only). Endpoints read from the real
+  device's web UI bundle; login and update not yet run (no login given).
 - Docker 1.4.0: floating tags (latest, stable) without a version label are named by the
   release tag with the same digest among the newest 8 release tags (`versionTag`,
   setting `resolveTags`; sorting in `sortVersionTags`, tested). Updates carry
@@ -556,7 +562,7 @@ Plain ES5-ish JS (goja), synchronous. Functions, each `(ctx, arg)`:
 `fresh` is true for scans a user started and the rescan after an update (skip caches;
 OctoPrint forces its update check only then). ctx: `device` ({id, name, host, kind,
 backupBeforeUpdate = the core backs up inside update jobs}), `settings`, `log()`, `sleep(ms)`, `now()`, `secret(settingKey)` ->
-`{username, secret, type}`, `util.compareVersions`, `ssh.exec(cmd, {sudo, timeout,
+`{username, secret, type}`, `util.compareVersions`, `util.opensslAES(plain, pass)`, `ssh.exec(cmd, {sudo, timeout,
 stdin})` -> `{stdout, stderr, code}`, `http.request({method, url, headers, body,
 timeout, insecure})` -> `{status, headers, body, json}`, `docker.request(method, path,
 body)`, `net.tcp(host, port, timeoutSec)` -> `{ok, ms, error, dns}` (connect only, manifest

@@ -2,6 +2,7 @@ package integrations
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -91,5 +92,29 @@ func TestTasmotaBitshake(t *testing.T) {
 	}
 	if got := runPure(t, "tasmota", "smrManifestVersion", map[string]any{"version": "v1.6.0", "tasmota": map[string]any{"version": "15.3.0"}}); got["version"] != "1.6.0" {
 		t.Fatalf("smrManifestVersion = %v", got)
+	}
+}
+
+func TestNanoKVM(t *testing.T) {
+	ok := runPure(t, "nanokvm", "loginResult", map[string]any{"status": 200, "json": map[string]any{"code": 0, "data": map[string]any{"token": "abc"}},
+		"setCookie": "nano-kvm-token=xyz; Path=/; HttpOnly"})
+	if ok["cookie"] != "nano-kvm-token=xyz" {
+		t.Fatalf("cookie from Set-Cookie: %v", ok)
+	}
+	ok = runPure(t, "nanokvm", "loginResult", map[string]any{"status": 200, "json": map[string]any{"code": 0, "data": map[string]any{"token": "abc"}}})
+	if ok["cookie"] != "nano-kvm-token=abc" {
+		t.Fatalf("cookie from token: %v", ok)
+	}
+	bad := runPure(t, "nanokvm", "loginResult", map[string]any{"status": 200, "json": map[string]any{"code": -2}})
+	if e, _ := bad["error"].(string); e == "" || !strings.Contains(e, "wrong user name") {
+		t.Fatalf("bad login: %v", bad)
+	}
+	c := runPure(t, "nanokvm", "appComponent", map[string]any{"current": "2.2.6", "latest": "2.3.0"})["component"].(map[string]any)
+	if c["updateAvailable"] != true || c["available"] != "2.3.0" || c["meta"].(map[string]any)["changelog"] != "https://github.com/sipeed/NanoKVM/releases/tag/v2.3.0" {
+		t.Fatalf("component: %v", c)
+	}
+	c = runPure(t, "nanokvm", "appComponent", map[string]any{"current": "2.3.0", "latest": "2.3.0"})["component"].(map[string]any)
+	if c["updateAvailable"] != false {
+		t.Fatalf("current: %v", c)
 	}
 }
