@@ -90,21 +90,62 @@ function versionFromLabels(labels) {
   return v;
 }
 
-// Version of the newest image for our architecture, read from its config labels.
+// Version (config labels) and build time of the newest image for our architecture.
 function remoteVersion(ctx, ref, arch) {
   try {
     var m = reg(ctx, ref, 'GET', '/manifests/' + ref.tag).json;
     if (m && m.manifests) {
       var pick = m.manifests.filter(function (x) { return x.platform && x.platform.os === 'linux' && x.platform.architecture === arch; })[0];
-      if (!pick) return '';
+      if (!pick) return { version: '' };
       m = reg(ctx, ref, 'GET', '/manifests/' + pick.digest).json;
     }
-    if (!m || !m.config) return '';
+    if (!m || !m.config) return { version: '' };
     var cfg = reg(ctx, ref, 'GET', '/blobs/' + m.config.digest, 'application/json').json;
-    return cfg && cfg.config ? versionFromLabels(cfg.config.Labels) : '';
+    // Nanosecond fractions (Go timestamps) are cut: Date.parse may not take them.
+    var created = cfg && cfg.created ? Math.floor(Date.parse(String(cfg.created).replace(/\.\d+Z$/, 'Z')) / 1000) : 0;
+    return { version: cfg && cfg.config ? versionFromLabels(cfg.config.Labels) : '', created: created > 0 ? created : 0 };
   } catch (e) {
-    return '';
+    return { version: '' };
   }
+}
+
+// Release tags like 1.2.3, v1.2, 2024.11.01, 1.2.3-ls45; floating ("6", "latest") and
+// build stamps (sha-..., per-architecture, signatures) are not version names.
+var VERSION_TAG = /^v?\d+(\.\d+)+([-+._][0-9a-z.]+)?$/i;
+function isVersionTag(t) {
+  return VERSION_TAG.test(t) && !/(sig|att|sbom)$/.test(t) && !/(amd64|arm64|armv7|arm\.v\d|armhf|i386|ppc64le|s390x)/.test(t);
+}
+
+// versionTag finds the release tag that points at the same digest as a floating tag
+// (latest -> 1.4.2), checking the newest few release tags. Pure helper for sorting
+// is sortVersionTags; the lookups are cached per image name within one scan.
+var tagLists = {};
+function sortVersionTags(ctx, input) {
+  var tags = (input.tags || []).filter(isVersionTag);
+  tags.sort(function (a, b) { return ctx.util.compareVersions(b, a); });
+  return { tags: tags.slice(0, input.limit || 8) };
+}
+function versionTag(ctx, ref, digest) {
+  if (!digest || isVersionTag(ref.tag) || !setting(ctx, 'resolveTags', true)) return '';
+  try {
+    var key = ref.registry + '/' + ref.repo;
+    if (!tagLists[key]) {
+      var r = reg(ctx, ref, 'GET', '/tags/list?n=1000', 'application/json');
+      tagLists[key] = { tags: sortVersionTags(ctx, { tags: (r.json && r.json.tags) || [] }).tags, digests: {} };
+    }
+    var tl = tagLists[key];
+    for (var i = 0; i < tl.tags.length; i++) {
+      var t = tl.tags[i];
+      if (tl.digests[t] === undefined) {
+        var h = reg(ctx, ref, 'HEAD', '/manifests/' + t);
+        tl.digests[t] = h.status === 200 ? (h.headers['docker-content-digest'] || '') : '';
+      }
+      if (tl.digests[t] === digest) return t;
+    }
+  } catch (e) {
+    ctx.log(ref.name + ': no version tag (' + (e.message || e) + ')');
+  }
+  return '';
 }
 
 var SEMVER = /^(v?)(\d+)(\.\d+){1,3}$/;
@@ -179,9 +220,20 @@ function detect(ctx) {
       }
       var remote = checked[ref.full].digest;
       var current = img.RepoDigests.some(function (rd) { return rd.split('@')[1] === remote; });
+      // Floating tag without a version label: name the installed build by its release tag.
+      if (comp.installed === ref.tag && !isVersionTag(ref.tag)) {
+        var mine = img.RepoDigests.filter(function (rd) { return parseRef(rd.split('@')[0]).name === ref.name; })[0];
+        var vt = versionTag(ctx, ref, mine ? mine.split('@')[1] : '');
+        if (vt) comp.installed = vt;
+      }
       if (!current && remote) {
-        if (checked[ref.full].version === undefined) checked[ref.full].version = remoteVersion(ctx, ref, arch);
+        if (checked[ref.full].version === undefined) {
+          var rv = remoteVersion(ctx, ref, arch);
+          checked[ref.full].version = rv.version || versionTag(ctx, ref, remote);
+          checked[ref.full].created = rv.created || 0;
+        }
         comp.available = checked[ref.full].version || ('new image ' + shortDigest(remote));
+        if (checked[ref.full].created) comp.meta.releasedAt = checked[ref.full].created;
         comp.updateAvailable = true;
         updates++;
       }

@@ -1,6 +1,6 @@
 {
   "id": "docker",
-  "version": "1.3.5",
+  "version": "1.4.0",
   "minCore": "0.1.0",
   "name": {
     "en": "Docker host",
@@ -53,6 +53,19 @@
         "de": "unix:///var/run/docker.sock für diesen Host, tcp://host:2375 für einen Socket-Proxy auf einem anderen Host."
       },
       "scope": "device"
+    },
+    {
+      "key": "resolveTags",
+      "type": "bool",
+      "default": true,
+      "label": {
+        "en": "Name builds of floating tags by their release tag",
+        "de": "Builds von gleitenden Tags nach ihrem Versions-Tag benennen"
+      },
+      "help": {
+        "en": "Containers on latest (or another tag without a version) and without a version label: find the release tag with the same digest among the newest 8 release tags, so 1.4.2 is shown instead of latest.",
+        "de": "Container auf latest (oder einem anderen Tag ohne Version) und ohne Versions-Label: unter den neuesten 8 Versions-Tags den mit demselben Digest suchen, damit 1.4.2 statt latest angezeigt wird."
+      }
     },
     {
       "key": "checkTags",
