@@ -1101,5 +1101,11 @@
  "error.no_update": "Diese Komponente hat kein Update zum Überspringen.",
  "factWarn.weak_wifi": "Schwaches WLAN-Signal (unter 30 %).",
  "factWarn.ccu_restart_required": "Die CCU muss neu gestartet werden, um das Funkmodul wieder zu nutzen.",
- "factWarn.ccu_not_connected": "Keine CCU ist mit dem Funkmodul verbunden."
+ "factWarn.ccu_not_connected": "Keine CCU ist mit dem Funkmodul verbunden.",
+ "github.title": "GitHub-Token",
+ "github.intro": "Optional. Integrationen holen Versionshinweise und neueste Versionen von GitHub; ohne Token erlaubt GitHub 60 Anfragen pro Stunde und IP, mit Token 5000. Nur lesende Anfragen an api.github.com nutzen ihn. Ein Fine-grained-Token ohne zusätzliche Rechte (öffentliche Repositories, nur lesen) reicht.",
+ "github.none": "Kein Token",
+ "github.new": "Neuer Token",
+ "github.saved": "Gespeichert",
+ "factWarn.auto_update_overlap": "CA Auto Update ist installiert. Aktualisiert es ebenfalls Plugins oder Container, arbeiten es und Homewarden an denselben Dingen: nur eines von beiden automatisch aktualisieren lassen."
 }
