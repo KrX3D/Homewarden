@@ -50,10 +50,39 @@ func TestUniFiRollingUpgrade(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"meta": map[string]any{"rc": "ok"}, "data": data})
 	}))
 	defer srv.Close()
-	if _, err := runFn(t, "unifi", srv, map[string]any{"insecure": true}, "update", []string{"*"}); err != nil {
+	if _, err := runFn(t, "unifi", srv, map[string]any{"insecure": true, "releaseCheck": "off"}, "update", []string{"*"}); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"ap", "sw", "gw"}; !reflect.DeepEqual(order, want) {
 		t.Fatalf("upgrade order %v, want %v", order, want)
+	}
+}
+
+func TestUniFiPickNetworkRelease(t *testing.T) {
+	items := []map[string]any{
+		{"id": "a", "title": "UniFi iOS", "version": "11.9.0", "stage": "GA", "slug": "x"},
+		{"id": "b", "title": "UniFi Network Application", "version": "11.1.65", "stage": "RC", "slug": "y"},
+		{"id": "c", "title": "UniFi Network Application", "version": "11.1.61", "stage": "GA", "slug": "z"},
+		{"id": "d", "title": "UniFi Network Application", "version": "10.6.109", "stage": "GA", "slug": "w"},
+	}
+	ga := runPure(t, "unifi", "pickNetworkRelease", map[string]any{"channel": "GA", "items": items})["release"].(map[string]any)
+	rc := runPure(t, "unifi", "pickNetworkRelease", map[string]any{"channel": "RC", "items": items})["release"].(map[string]any)
+	if ga["version"] != "11.1.61" || rc["version"] != "11.1.65" {
+		t.Fatalf("ga %v rc %v", ga, rc)
+	}
+}
+
+func TestUniFiMatchFirmwareRelease(t *testing.T) {
+	items := []map[string]any{
+		{"id": "a", "title": "UniFi Access Point for U6-LR, U6-Lite & more", "version": "6.7.63"},
+		{"id": "b", "title": "UniFi Access Point for U7 Pro", "version": "6.7.63"},
+		{"id": "c", "title": "UniFi Switch", "version": "6.7.6"},
+	}
+	r := runPure(t, "unifi", "matchFirmwareRelease", map[string]any{"version": "6.7.63.17512", "model": "U7 Pro", "items": items})["release"].(map[string]any)
+	if r["id"] != "b" {
+		t.Fatalf("got %v", r)
+	}
+	if res := runPure(t, "unifi", "matchFirmwareRelease", map[string]any{"version": "7.0.1", "items": items}); res["release"] != nil {
+		t.Fatalf("no match expected: %v", res)
 	}
 }
