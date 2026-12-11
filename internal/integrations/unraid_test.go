@@ -239,3 +239,43 @@ func TestUnraidStatusFixes(t *testing.T) {
 		t.Fatalf("no status file: %v", res)
 	}
 }
+
+func TestUnraidOverlapWarning(t *testing.T) {
+	res := runUnraidFn(t, "driftFindings", map[string]any{"raw": "@@caau\ninstalled\n@@agents\nx.sh\n"})
+	if !reflect.DeepEqual(res["warnings"], []any{"auto_update_overlap"}) {
+		t.Fatalf("warnings %v", res["warnings"])
+	}
+	res = runUnraidFn(t, "driftFindings", map[string]any{"raw": "@@caau\ninstalled\n@@agents\nx.sh\n", "ignore": "ca.update.applications"})
+	if len(res["warnings"].([]any)) != 0 {
+		t.Fatalf("ignored overlap still warns: %v", res["warnings"])
+	}
+}
+
+// <CHANGES> of a .plg the way Community Applications plugins write it.
+func TestUnraidPlgChanges(t *testing.T) {
+	plg := `<?xml version='1.0' standalone='yes'?>
+<!DOCTYPE PLUGIN [
+<!ENTITY name      "unassigned.devices">
+<!ENTITY author    "dlandon">
+<!ENTITY version   "2026.11.30">
+<!ENTITY supportURL "https://forums.unraid.net/topic/92462-unassigned-devices/">
+]>
+<PLUGIN name="&name;" author="&author;" version="&version;" support="&supportURL;">
+<CHANGES>
+    ##&name;
+    ###&version;
+    - Fix: mount of disks with a &amp; in the label.
+    - Add: <b>bold</b> ignored.
+    ###2026.11.01
+    - Older entry.
+</CHANGES>
+</PLUGIN>`
+	res := runUnraidFn(t, "plgChanges", map[string]any{"text": plg})
+	want := "##unassigned.devices\n###2026.11.30\n- Fix: mount of disks with a & in the label.\n- Add: <b>bold</b> ignored.\n###2026.11.01\n- Older entry."
+	if res["text"] != want {
+		t.Fatalf("text:\n%q\nwant\n%q", res["text"], want)
+	}
+	if res["url"] != "https://forums.unraid.net/topic/92462-unassigned-devices/" {
+		t.Fatalf("url %v", res["url"])
+	}
+}

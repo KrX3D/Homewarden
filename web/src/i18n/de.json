@@ -1083,5 +1083,6 @@
  "mon.dnsServers": "DNS-Server",
  "mon.dnsServersAuto": "leer = vom Gerät lesen",
  "mon.dnsServersHint": "Durch Komma getrennt. Leer lassen, um sie vom Gerät unten zu lesen (SSH oder Agent: /etc/resolv.conf, unter Windows die Netzwerkadapter). Für Geräte ohne Shell von Hand eintragen, z. B. Home Assistant OS (Einstellungen, System, Netzwerk).",
- "mon.resolversIntro": "Homewarden fragt jeden DNS-Server des Hosts nach jedem Namen. Down, wenn ein Server einen Namen nicht kennt (z. B. liefert 1.1.1.1 neben AdGuard NXDOMAIN für interne Namen, sodass der Host ab und zu scheitert) oder zwei Server unterschiedliche Adressen liefern. Server, die Homewarden nicht erreicht, werden vermerkt, zählen aber nur, wenn keiner antwortet; lokale wie 127.0.0.1 werden übersprungen."
+ "mon.resolversIntro": "Homewarden fragt jeden DNS-Server des Hosts nach jedem Namen. Down, wenn ein Server einen Namen nicht kennt (z. B. liefert 1.1.1.1 neben AdGuard NXDOMAIN für interne Namen, sodass der Host ab und zu scheitert) oder zwei Server unterschiedliche Adressen liefern. Server, die Homewarden nicht erreicht, werden vermerkt, zählen aber nur, wenn keiner antwortet; lokale wie 127.0.0.1 werden übersprungen.",
+ "factWarn.auto_update_overlap": "CA Auto Update ist installiert. Aktualisiert es ebenfalls Plugins oder Container, arbeiten es und Homewarden an denselben Dingen: nur eines von beiden automatisch aktualisieren lassen."
 }
