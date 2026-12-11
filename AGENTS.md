@@ -446,6 +446,14 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   /api/settings/github`): `http.request` GET/HEAD to api.github.com without their own
   Authorization get `Bearer <token>` (60 -> 5000 requests/h). Counts in the
   credential's "used by".
+- Unraid 0.13.0: `changelog` capability. Plugins (and the OS) show the `<CHANGES>` section
+  of the .plg `plugin check` staged in /tmp/plugins (else the installed one), DOCTYPE
+  entities resolved (`plgChanges`, pure + tested), `support=` as the link. Drift code
+  `auto_update_overlap` when CA Auto Update (ca.update.applications.plg) is installed
+  (it may update the same plugins/containers; ignore "ca.update.applications").
+  Containers are not updated through Unraid's `update_container`: the Docker device has
+  no shell on the host, and recreating with the same name keeps the template matched;
+  only the update status drifted, which `syncDockerStatus` fixes.
 - `ssh.exec` with `sudo: true` adds no sudo when the SSH user is root. The sudo prefix
   only covers one command, so `conn.Sudo` rejects privileged lines with an unquoted
   `;`, `&&`, `||`, `|`, `&`, newline, `$(` or backtick (redirections like `2>&1` are

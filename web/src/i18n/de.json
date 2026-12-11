@@ -1103,5 +1103,6 @@
  "auto.skipMajor": "Sprünge der Hauptversion (1.x auf 2.x) nur von Hand aktualisieren",
  "error.invalid_days": "Die Anzahl Tage muss zwischen 1 und 365 liegen.",
  "error.invalid_mode": "Unbekannte Art des Zurückhaltens.",
- "error.no_update": "Diese Komponente hat kein Update zum Überspringen."
+ "error.no_update": "Diese Komponente hat kein Update zum Überspringen.",
+ "factWarn.auto_update_overlap": "CA Auto Update ist installiert. Aktualisiert es ebenfalls Plugins oder Container, arbeiten es und Homewarden an denselben Dingen: nur eines von beiden automatisch aktualisieren lassen."
 }

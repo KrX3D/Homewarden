@@ -1103,5 +1103,6 @@
  "auto.skipMajor": "Leave major version jumps (1.x to 2.x) to a manual update",
  "error.invalid_days": "The number of days must be between 1 and 365.",
  "error.invalid_mode": "Unknown hold mode.",
- "error.no_update": "This component has no update to skip."
+ "error.no_update": "This component has no update to skip.",
+ "factWarn.auto_update_overlap": "CA Auto Update is installed. If it also updates plugins or containers, it and Homewarden act on the same items: let only one of them update automatically."
 }
