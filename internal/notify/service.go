@@ -247,10 +247,8 @@ func (s *Service) onSoftware(ctx context.Context, deviceID int64) {
 	}
 	for _, w := range []string{"undervoltage", "disk_problems", "datastore_full", "backup_old", "backup_errors", "unifi_offline", "eol",
 		"public_flash", "public_shares", "smb1_on", "upnp_on", "autostart_off", "no_healthcheck", "latest_tag", "stale_share_cfg",
-		"privileged", "no_notify_agent", "stale_template", "docker_img_full",
-		"npm_host_offline", "npm_cert_expiring", "npm_upstream_down", "weak_wifi", "ccu_restart_required", "ccu_not_connected"} {
 		"privileged", "no_notify_agent", "stale_template", "docker_img_full", "auto_update_overlap",
-		"npm_host_offline", "npm_cert_expiring", "npm_upstream_down"} {
+		"npm_host_offline", "npm_cert_expiring", "npm_upstream_down", "weak_wifi", "ccu_restart_required", "ccu_not_connected"} {
 		if !present[w] {
 			_ = s.St.ClearSent(ctx, fmt.Sprintf("warn:%d:%s:", deviceID, w))
 		}
