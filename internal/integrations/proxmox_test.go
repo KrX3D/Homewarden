@@ -68,6 +68,9 @@ func runFnExec(t *testing.T, id string, srv *httptest.Server, settings map[strin
 	settings["apiToken"] = cred.ID
 	settings["apiKey"] = cred.ID
 	settings["token"] = cred.ID
+	if _, ok := settings["login"]; ok {
+		settings["login"] = cred.ID
+	}
 	settings["port"] = u.Port()
 	cfg, _ := json.Marshal(map[string]any{"settings": settings})
 	r := NewRegistry(dir, st, builtin.FS)

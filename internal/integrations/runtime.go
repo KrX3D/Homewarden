@@ -405,6 +405,8 @@ type httpOpts struct {
 	Body     any               `json:"body"`
 	Timeout  int               `json:"timeout"`
 	Insecure bool              `json:"insecure"`
+	// NoRedirect returns a 3xx answer as is (its Set-Cookie included) instead of following it.
+	NoRedirect bool `json:"noRedirect"`
 }
 
 // allowedHost checks a URL host against the manifest permissions.
@@ -485,6 +487,9 @@ func (c *call) httpRequest(o httpOpts) map[string]any {
 	client := &http.Client{
 		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: o.Insecure}, Proxy: http.ProxyFromEnvironment},
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
+			if o.NoRedirect {
+				return http.ErrUseLastResponse
+			}
 			if len(via) > 5 || !c.allowedHost(r.URL.Hostname()) {
 				return errors.New("redirect to a host that is not allowed")
 			}

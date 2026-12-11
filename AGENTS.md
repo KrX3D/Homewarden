@@ -490,6 +490,13 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   offered new DSM in Control Panel); packages compared with the download center list for
   the installed major.minor (`centerPackages`). Helpers checked on the real download
   center answer; DSM API calls not yet run (no DSM user given).
+- ESPHome 0.9.0 (beta, notify only): the device is the ESPHome dashboard (port 6052).
+  `GET /devices` gives per node `deployed_version` vs `current_version` (the dashboard's
+  ESPHome); nodes never flashed are skipped (`nodeComponents`). The dashboard row is
+  compared with the newest esphome/esphome release. Optional login: form `POST /login`,
+  cookie `authenticated` from the 302 (needs `http.request` `noRedirect`). Compile/OTA is a
+  WebSocket in the dashboard, so no updates. Tested on a fake; the real dashboard (LXC
+  esphome) was stopped.
 - Docker 1.4.0: floating tags (latest, stable) without a version label are named by the
   release tag with the same digest among the newest 8 release tags (`versionTag`,
   setting `resolveTags`; sorting in `sortVersionTags`, tested). Updates carry
@@ -572,7 +579,7 @@ OctoPrint forces its update check only then). ctx: `device` ({id, name, host, ki
 backupBeforeUpdate = the core backs up inside update jobs}), `settings`, `log()`, `sleep(ms)`, `now()`, `secret(settingKey)` ->
 `{username, secret, type}`, `util.compareVersions`, `util.opensslAES(plain, pass)`, `ssh.exec(cmd, {sudo, timeout,
 stdin})` -> `{stdout, stderr, code}`, `http.request({method, url, headers, body,
-timeout, insecure})` -> `{status, headers, body, json}`, `docker.request(method, path,
+timeout, insecure, noRedirect})` -> `{status, headers, body, json}`, `docker.request(method, path,
 body)`, `net.tcp(host, port, timeoutSec)` -> `{ok, ms, error, dns}` (connect only, manifest
 permission `tcpProbe`). Permissions in the manifest gate ssh/docker/http; HTTP only to the device host
 (`httpDevice`) or `httpHosts` (`*.suffix` allowed), redirects included.
