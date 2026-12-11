@@ -1,0 +1,124 @@
+{
+  "id": "esphome",
+  "version": "0.9.0",
+  "minCore": "0.1.0",
+  "name": {
+    "en": "ESPHome dashboard",
+    "de": "ESPHome-Dashboard"
+  },
+  "description": {
+    "en": "Beta. ESPHome dashboard (Docker, LXC or pip): its version and every node's firmware version. Nodes behind the dashboard need a reinstall in the dashboard. Notify only: compiling and flashing runs over the dashboard's WebSocket.",
+    "de": "Beta. ESPHome-Dashboard (Docker, LXC oder pip): seine Version und die Firmware-Version jedes Knotens. Knoten, die älter als das Dashboard sind, müssen im Dashboard neu installiert werden. Nur Hinweis: Kompilieren und Flashen laufen über den WebSocket des Dashboards."
+  },
+  "howto": {
+    "en": "1. The address of the device is the machine running the ESPHome dashboard (port 6052).\n2. If the dashboard has a login (--username/--password), add it as a password credential and pick it under Dashboard login.\n3. Node versions come from the dashboard: it must be running and see the nodes online.\n4. The Home Assistant ESPHome add-on is not supported here; Home Assistant shows those updates itself.",
+    "de": "1. Die Adresse des Geräts ist der Rechner mit dem ESPHome-Dashboard (Port 6052).\n2. Hat das Dashboard eine Anmeldung (--username/--password), sie als Zugangsdaten vom Typ Passwort anlegen und unter Dashboard-Anmeldung auswählen.\n3. Die Versionen der Knoten kommen vom Dashboard: es muss laufen und die Knoten online sehen.\n4. Das ESPHome-Add-on von Home Assistant wird hier nicht unterstützt; Home Assistant zeigt diese Updates selbst."
+  },
+  "connection": "http",
+  "permissions": {
+    "ssh": false,
+    "docker": false,
+    "httpDevice": true,
+    "httpHosts": [
+      "api.github.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "login",
+      "type": "credential",
+      "credentialTypes": [
+        "password"
+      ],
+      "required": false,
+      "label": {
+        "en": "Dashboard login",
+        "de": "Dashboard-Anmeldung"
+      },
+      "help": {
+        "en": "Only when the dashboard was started with a user name and password.",
+        "de": "Nur wenn das Dashboard mit Benutzername und Passwort gestartet wurde."
+      }
+    },
+    {
+      "key": "port",
+      "type": "number",
+      "default": 6052,
+      "scope": "device",
+      "label": {
+        "en": "Port",
+        "de": "Port"
+      },
+      "help": {
+        "en": "Dashboard port, default 6052.",
+        "de": "Port des Dashboards, Standard 6052."
+      }
+    },
+    {
+      "key": "https",
+      "type": "bool",
+      "default": false,
+      "scope": "device",
+      "label": {
+        "en": "HTTPS",
+        "de": "HTTPS"
+      },
+      "help": {
+        "en": "Only behind a TLS proxy on that port.",
+        "de": "Nur hinter einem TLS-Proxy auf diesem Port."
+      }
+    },
+    {
+      "key": "releaseCheck",
+      "type": "bool",
+      "default": true,
+      "label": {
+        "en": "Check ESPHome releases",
+        "de": "ESPHome-Versionen prüfen"
+      },
+      "help": {
+        "en": "Compare the dashboard with the newest esphome/esphome release on GitHub.",
+        "de": "Das Dashboard mit der neuesten esphome/esphome-Version auf GitHub vergleichen."
+      }
+    }
+  ],
+  "presence": {
+    "reach": {
+      "method": "ping"
+    },
+    "ready": {
+      "method": "tcp",
+      "port": 6052
+    },
+    "settleSeconds": 60,
+    "intervalSeconds": 60
+  },
+  "capabilities": [
+    "detect"
+  ],
+  "entry": "main.js",
+  "files": [
+    "main.js"
+  ],
+  "icon": "icon.svg",
+  "ports": [
+    {
+      "target": "device",
+      "proto": "tcp",
+      "port": "6052",
+      "note": {
+        "en": "ESPHome dashboard",
+        "de": "ESPHome-Dashboard"
+      }
+    },
+    {
+      "target": "internet",
+      "proto": "tcp",
+      "port": "443",
+      "note": {
+        "en": "api.github.com (releases)",
+        "de": "api.github.com (Versionen)"
+      }
+    }
+  ]
+}
