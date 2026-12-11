@@ -1099,11 +1099,14 @@
  "error.invalid_days": "The number of days must be between 1 and 365.",
  "error.invalid_mode": "Unknown hold mode.",
  "error.no_update": "This component has no update to skip.",
- "sw.changelogLinkOnly": "The release notes are only on the linked page.",
+ "factWarn.weak_wifi": "Weak Wi-Fi signal (below 30%).",
+ "factWarn.ccu_restart_required": "The CCU must be restarted to use the radio module again.",
+ "factWarn.ccu_not_connected": "No CCU is connected to the radio module.",
  "github.title": "GitHub token",
  "github.intro": "Optional. Integrations look up release notes and latest versions on GitHub; without a token GitHub allows 60 requests an hour per IP, with one 5000. Only read requests to api.github.com use it. A fine-grained token with no extra permissions (public repositories, read only) is enough.",
  "github.none": "No token",
  "github.new": "New token",
  "github.saved": "Saved",
- "factWarn.auto_update_overlap": "CA Auto Update is installed. If it also updates plugins or containers, it and Homewarden act on the same items: let only one of them update automatically."
+ "factWarn.auto_update_overlap": "CA Auto Update is installed. If it also updates plugins or containers, it and Homewarden act on the same items: let only one of them update automatically.",
+ "sw.changelogLinkOnly": "The release notes are only on the linked page."
 }

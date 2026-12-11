@@ -1,0 +1,73 @@
+{
+  "id": "hb-rf-eth",
+  "version": "0.9.0",
+  "minCore": "0.1.0",
+  "name": {
+    "en": "HB-RF-ETH (Homematic)",
+    "de": "HB-RF-ETH (Homematic)"
+  },
+  "description": {
+    "en": "Beta. HB-RF-ETH Homematic radio module over Ethernet: firmware, radio module, connected CCU from /sysinfo.json (no login). The device checks its release repository itself. With the admin password Homewarden starts the update on the device (firmware with the update API, e.g. KrX3D/HB-RF-ETH); it downloads the release and restarts.",
+    "de": "Beta. HB-RF-ETH, Homematic-Funkmodul über Ethernet: Firmware, Funkmodul, verbundene CCU aus /sysinfo.json (ohne Login). Das Gerät prüft sein Release-Repository selbst. Mit dem Admin-Passwort startet Homewarden das Update auf dem Gerät (Firmware mit Update-API, z. B. KrX3D/HB-RF-ETH); es lädt die Version herunter und startet neu."
+  },
+  "howto": {
+    "en": "1. The address of the device is the HB-RF-ETH.\n2. To update from Homewarden: add the admin password of its web UI as a password credential and pick it under Admin password.\n3. During the update the CCU (piVCCU, RaspberryMatic) loses the radio module for about a minute and reconnects.",
+    "de": "1. Die Adresse des Geräts ist das HB-RF-ETH.\n2. Für Updates aus Homewarden: das Admin-Passwort seiner Weboberfläche als Zugangsdaten vom Typ Passwort anlegen und unter Admin-Passwort auswählen.\n3. Während des Updates verliert die CCU (piVCCU, RaspberryMatic) das Funkmodul für etwa eine Minute und verbindet sich wieder."
+  },
+  "connection": "http",
+  "permissions": {
+    "ssh": false,
+    "docker": false,
+    "httpDevice": true,
+    "httpHosts": []
+  },
+  "settings": [
+    {
+      "key": "password",
+      "type": "credential",
+      "credentialTypes": [
+        "password"
+      ],
+      "required": false,
+      "label": {
+        "en": "Admin password",
+        "de": "Admin-Passwort"
+      },
+      "help": {
+        "en": "Password of the HB-RF-ETH web UI. Needed for updates only.",
+        "de": "Passwort der HB-RF-ETH-Weboberfläche. Nur für Updates nötig."
+      }
+    }
+  ],
+  "presence": {
+    "reach": {
+      "method": "ping"
+    },
+    "ready": {
+      "method": "tcp",
+      "port": 80
+    },
+    "settleSeconds": 30,
+    "intervalSeconds": 60
+  },
+  "capabilities": [
+    "detect",
+    "update"
+  ],
+  "entry": "main.js",
+  "files": [
+    "main.js"
+  ],
+  "icon": "icon.svg",
+  "ports": [
+    {
+      "target": "device",
+      "proto": "tcp",
+      "port": "80",
+      "note": {
+        "en": "HB-RF-ETH web API",
+        "de": "HB-RF-ETH-Web-API"
+      }
+    }
+  ]
+}

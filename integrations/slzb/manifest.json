@@ -1,0 +1,77 @@
+{
+  "id": "slzb",
+  "version": "0.9.0",
+  "minCore": "0.1.0",
+  "name": {
+    "en": "SMLIGHT SLZB (Zigbee coordinator)",
+    "de": "SMLIGHT SLZB (Zigbee-Koordinator)"
+  },
+  "description": {
+    "en": "Beta. SMLIGHT SLZB-06 and similar Zigbee coordinators: SLZB-OS version, Zigbee radio chip and firmware from /ha_info (no login). The newest SLZB-OS from SMLIGHT's update list, with its notes. Notify only: updates run in the device's web UI.",
+    "de": "Beta. SMLIGHT SLZB-06 und ähnliche Zigbee-Koordinatoren: SLZB-OS-Version, Zigbee-Funkchip und -Firmware aus /ha_info (ohne Login). Die neueste SLZB-OS-Version aus SMLIGHTs Update-Liste, mit Hinweisen. Nur Hinweis: Updates laufen in der Weboberfläche des Geräts."
+  },
+  "howto": {
+    "en": "1. The address of the device is the SLZB coordinator; nothing to set up on it.\n2. Updates are shown only; install them in the SLZB web UI (Settings, Firmware update). Zigbee2MQTT or ZHA reconnect after the restart.",
+    "de": "1. Die Adresse des Geräts ist der SLZB-Koordinator; dort ist nichts einzurichten.\n2. Updates werden nur angezeigt; installiert werden sie in der SLZB-Weboberfläche (Settings, Firmware update). Zigbee2MQTT oder ZHA verbinden sich nach dem Neustart wieder."
+  },
+  "connection": "http",
+  "permissions": {
+    "ssh": false,
+    "docker": false,
+    "httpDevice": true,
+    "httpHosts": [
+      "smlight.tech"
+    ]
+  },
+  "settings": [
+    {
+      "key": "releaseCheck",
+      "type": "bool",
+      "default": true,
+      "label": {
+        "en": "Check for new releases",
+        "de": "Auf neue Versionen prüfen"
+      }
+    }
+  ],
+  "presence": {
+    "reach": {
+      "method": "ping"
+    },
+    "ready": {
+      "method": "tcp",
+      "port": 80
+    },
+    "settleSeconds": 30,
+    "intervalSeconds": 60
+  },
+  "capabilities": [
+    "detect",
+    "changelog"
+  ],
+  "entry": "main.js",
+  "files": [
+    "main.js"
+  ],
+  "icon": "icon.svg",
+  "ports": [
+    {
+      "target": "device",
+      "proto": "tcp",
+      "port": "80",
+      "note": {
+        "en": "SLZB web API (/ha_info)",
+        "de": "SLZB-Web-API (/ha_info)"
+      }
+    },
+    {
+      "target": "internet",
+      "proto": "tcp",
+      "port": "443",
+      "note": {
+        "en": "smlight.tech (update list)",
+        "de": "smlight.tech (Update-Liste)"
+      }
+    }
+  ]
+}

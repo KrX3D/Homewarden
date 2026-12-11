@@ -1,0 +1,107 @@
+{
+  "id": "tasmota",
+  "version": "0.9.0",
+  "minCore": "0.1.0",
+  "name": {
+    "en": "Tasmota",
+    "de": "Tasmota"
+  },
+  "description": {
+    "en": "Beta. Tasmota devices over the HTTP command API: firmware, build variant, hardware, Wi-Fi. Compared with the newest arendst/Tasmota release. Update with Upgrade 1 from the device's own OtaUrl, only offered when OtaUrl is a download URL (custom builds with a note there stay notify only).",
+    "de": "Beta. Tasmota-Geräte über die HTTP-Befehls-API: Firmware, Build-Variante, Hardware, WLAN. Verglichen mit der neuesten arendst/Tasmota-Version. Update mit Upgrade 1 von der eigenen OtaUrl des Geräts, nur angeboten, wenn die OtaUrl eine Download-Adresse ist (eigene Builds mit einem Hinweis dort bleiben nur Hinweis)."
+  },
+  "howto": {
+    "en": "1. The address of the device is the Tasmota device.\n2. If a web admin password is set (Configuration, Other), add it as a password credential (user admin) and pick it under Web password.\n3. Updates install from the OtaUrl set on the device (Firmware Upgrade page). Custom builds (SML, bitShake): leave a note instead of a URL in OtaUrl and Homewarden only reports new versions.",
+    "de": "1. Die Adresse des Geräts ist das Tasmota-Gerät.\n2. Ist ein Web-Admin-Passwort gesetzt (Configuration, Other), es als Zugangsdaten vom Typ Passwort (Benutzer admin) anlegen und unter Web-Passwort auswählen.\n3. Updates werden von der OtaUrl des Geräts installiert (Seite Firmware Upgrade). Eigene Builds (SML, bitShake): statt einer Adresse einen Hinweis in die OtaUrl schreiben, dann meldet Homewarden neue Versionen nur."
+  },
+  "connection": "http",
+  "permissions": {
+    "ssh": false,
+    "docker": false,
+    "httpDevice": true,
+    "httpHosts": [
+      "api.github.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "password",
+      "type": "credential",
+      "credentialTypes": [
+        "password"
+      ],
+      "required": false,
+      "label": {
+        "en": "Web password",
+        "de": "Web-Passwort"
+      },
+      "help": {
+        "en": "Only when the Tasmota web UI has an admin password (user admin).",
+        "de": "Nur wenn die Tasmota-Weboberfläche ein Admin-Passwort hat (Benutzer admin)."
+      }
+    },
+    {
+      "key": "releaseRepo",
+      "type": "string",
+      "default": "",
+      "label": {
+        "en": "Release repository",
+        "de": "Release-Repository"
+      },
+      "help": {
+        "en": "GitHub owner/repo to compare with. Default arendst/Tasmota.",
+        "de": "GitHub owner/repo zum Vergleichen. Standard arendst/Tasmota."
+      },
+      "placeholder": "arendst/Tasmota"
+    },
+    {
+      "key": "releaseCheck",
+      "type": "bool",
+      "default": true,
+      "label": {
+        "en": "Check for new releases",
+        "de": "Auf neue Versionen prüfen"
+      }
+    }
+  ],
+  "presence": {
+    "reach": {
+      "method": "ping"
+    },
+    "ready": {
+      "method": "tcp",
+      "port": 80
+    },
+    "settleSeconds": 30,
+    "intervalSeconds": 60
+  },
+  "capabilities": [
+    "detect",
+    "update"
+  ],
+  "entry": "main.js",
+  "files": [
+    "main.js"
+  ],
+  "icon": "icon.svg",
+  "ports": [
+    {
+      "target": "device",
+      "proto": "tcp",
+      "port": "80",
+      "note": {
+        "en": "Tasmota HTTP API (/cm)",
+        "de": "Tasmota-HTTP-API (/cm)"
+      }
+    },
+    {
+      "target": "internet",
+      "proto": "tcp",
+      "port": "443",
+      "note": {
+        "en": "api.github.com (newest release)",
+        "de": "api.github.com (neueste Version)"
+      }
+    }
+  ]
+}

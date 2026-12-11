@@ -1,0 +1,56 @@
+package integrations
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestWLEDReleaseRepo(t *testing.T) {
+	for _, c := range []struct{ set, repo, want string }{
+		{"KrX3D/WLED", "unknown", "KrX3D/WLED"},
+		{"", "Aircoookie/WLED", "Aircoookie/WLED"},
+		{"", "unknown", "wled/WLED"},
+		{"not a repo", "", "wled/WLED"},
+	} {
+		if got := runPure(t, "wled", "releaseRepo", map[string]any{"setting": c.set, "repo": c.repo})["repo"]; got != c.want {
+			t.Errorf("%+v: got %v", c, got)
+		}
+	}
+}
+
+func TestTasmotaParseFirmware(t *testing.T) {
+	got := runPure(t, "tasmota", "parseFirmware", map[string]any{"version": "15.3.0(bitShake)", "otaUrl": "KEIN Update machen! sonst ist SML deaktiviert"})
+	want := map[string]any{"version": "15.3.0", "variant": "bitShake", "otaOk": false}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v", got)
+	}
+	got = runPure(t, "tasmota", "parseFirmware", map[string]any{"version": "14.4.1(tasmota)", "otaUrl": "http://ota.tasmota.com/tasmota/release/tasmota.bin.gz"})
+	if got["otaOk"] != true || got["version"] != "14.4.1" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestSLZBNewestCore(t *testing.T) {
+	list := map[string]any{"fw": []map[string]any{{"ver": "v2.9.8", "dev": false}, {"ver": "v3.1.0", "dev": true}, {"ver": "v2.10.1", "dev": false}}}
+	rel := runPure(t, "slzb", "newestCore", map[string]any{"list": list})["release"].(map[string]any)
+	if rel["ver"] != "v2.10.1" {
+		t.Fatalf("got %v", rel)
+	}
+}
+
+func TestHBRFFirmwareComponent(t *testing.T) {
+	si := map[string]any{"currentVersion": "1.4.2", "latestVersion": "1.4.3"}
+	c := runPure(t, "hb-rf-eth", "firmwareComponent", map[string]any{"sysinfo": si})["component"].(map[string]any)
+	if c["available"] != "1.4.3" || c["updatable"] != false {
+		t.Fatalf("without login: %v", c)
+	}
+	up := map[string]any{"state": "available", "repo": "KrX3D/HB-RF-ETH", "latestVersion": "1.4.3", "installable": true}
+	c = runPure(t, "hb-rf-eth", "firmwareComponent", map[string]any{"sysinfo": si, "update": up, "loggedIn": true})["component"].(map[string]any)
+	if c["updatable"] != true || c["meta"].(map[string]any)["changelog"] != "https://github.com/KrX3D/HB-RF-ETH/releases/tag/v1.4.3" {
+		t.Fatalf("with login: %v", c)
+	}
+	c = runPure(t, "hb-rf-eth", "firmwareComponent", map[string]any{"sysinfo": map[string]any{"currentVersion": "1.4.3", "latestVersion": "n/a"}})["component"].(map[string]any)
+	if c["updateAvailable"] != false {
+		t.Fatalf("n/a: %v", c)
+	}
+}
