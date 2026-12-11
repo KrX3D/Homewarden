@@ -438,6 +438,14 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   `local` in /var/lib/docker/unraid-update-status.json and never re-reads it, so containers
   updated outside Unraid show "update ready" forever. Each detect sets `local` to the
   image's current repo digest (`statusFixes`, pure + tested) and rewrites the file.
+- Docker 1.4.0: floating tags (latest, stable) without a version label are named by the
+  release tag with the same digest among the newest 8 release tags (`versionTag`,
+  setting `resolveTags`; sorting in `sortVersionTags`, tested). Updates carry
+  `meta.releasedAt` (image config `created`) for the minimum release age.
+- Setting `github` {credentialId} (Integrations page, GitHub token card; `GET/PUT
+  /api/settings/github`): `http.request` GET/HEAD to api.github.com without their own
+  Authorization get `Bearer <token>` (60 -> 5000 requests/h). Counts in the
+  credential's "used by".
 - Unraid 0.13.0: `changelog` capability. Plugins (and the OS) show the `<CHANGES>` section
   of the .plg `plugin check` staged in /tmp/plugins (else the installed one), DOCTYPE
   entities resolved (`plgChanges`, pure + tested), `support=` as the link. Drift code

@@ -112,10 +112,10 @@ func (s *Store) CredentialUsage(ctx context.Context, id int64) (int, error) {
 	if err != nil {
 		return n, err
 	}
-	// Integration setups count as one user each, monitors too.
+	// Integration setups (and the GitHub token setting) count as one user each, monitors too.
 	var m, k int
 	err = s.DB.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM settings st WHERE st.key LIKE 'integration.defaults.%' AND json_valid(st.value) AND EXISTS (
+		`SELECT COUNT(*) FROM settings st WHERE (st.key LIKE 'integration.defaults.%' OR st.key = 'github') AND json_valid(st.value) AND EXISTS (
 			SELECT 1 FROM json_tree(st.value) WHERE `+match+`)`, args...).Scan(&m)
 	if err != nil {
 		return n, err
