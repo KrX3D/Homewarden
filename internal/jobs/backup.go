@@ -31,6 +31,11 @@ type Policy struct {
 	Mode     string `json:"mode"`     // manual | auto | scheduled
 	Schedule string `json:"schedule"` // cron, for scheduled
 	Scope    string `json:"scope"`    // security | all
+	// MinAgeDays holds automatic updates until a version has been available this
+	// many days (release date from the integration, else when Homewarden first saw it).
+	MinAgeDays int `json:"minAgeDays,omitempty"`
+	// SkipMajor leaves major version jumps (1.x -> 2.x) to a manual update.
+	SkipMajor bool `json:"skipMajor,omitempty"`
 }
 
 // DevicePolicy reads a device's update policy.

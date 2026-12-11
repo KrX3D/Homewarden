@@ -113,6 +113,7 @@ export type CatalogEntry = { source: string; id: string; version: string; name: 
 export type Component = {
   deviceId: number; id: string; name: string; group: string; installed: string; available: string;
   updateAvailable: boolean; security: boolean; updatable: boolean; meta: Record<string, any>; updatedAt: number;
+  availableSince: number; hold?: { version?: string; until?: number };
 };
 export type JobStatus = 'queued' | 'running' | 'success' | 'failed' | 'blocked' | 'cancelled';
 export type Job = {
@@ -131,7 +132,7 @@ export type Backup = { id: number; deviceId: number; targetId: number | null; na
 export type BackupSettings = { targetId: number; beforeUpdate: boolean; keep: number; schedule?: string };
 export type Guard = { name: string; type: 'ssh' | 'http'; command?: string; url?: string; contains?: string; mode: 'block' | 'warn' };
 
-export type Policy = { mode: 'manual' | 'auto' | 'scheduled'; schedule: string; scope: 'security' | 'all' };
+export type Policy = { mode: 'manual' | 'auto' | 'scheduled'; schedule: string; scope: 'security' | 'all'; minAgeDays?: number; skipMajor?: boolean };
 export type APIToken = { id: number; name: string; createdAt: number; lastUsed: number | null; readOnly: boolean; hint: string };
 export type MQTTSettings = { enabled: boolean; broker: string; credentialId?: number; baseTopic: string; haDiscovery?: boolean };
 

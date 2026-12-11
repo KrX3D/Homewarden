@@ -299,4 +299,17 @@ CREATE TABLE network_info (
 	`ALTER TABLE monitors ADD COLUMN parent_id INTEGER REFERENCES monitors(id) ON DELETE SET NULL;`,
 	// 16: channel limited to monitors with these tags (empty = all monitors).
 	`ALTER TABLE notify_channels ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';`,
+	// 17: when the current available version was first seen (release age for auto
+	// updates) and per-component holds (ignore, skip one version, snooze).
+	`
+ALTER TABLE components ADD COLUMN available_since INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE component_holds (
+	device_id    INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+	component_id TEXT NOT NULL,
+	version      TEXT NOT NULL DEFAULT '',
+	until        INTEGER NOT NULL DEFAULT 0,
+	created_at   INTEGER NOT NULL,
+	PRIMARY KEY (device_id, component_id)
+);
+`,
 }

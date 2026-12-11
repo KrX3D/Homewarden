@@ -82,6 +82,16 @@ decision is made or changed, update it in the same PR.
     including its preheat phase; plain manual heating does not block)
   - generic rules built in the GUI (e.g. container CPU above N%, API returns X).
   - Guard mode per device: block, warn, or ignore. Default for generic: off.
+- Holds (migration 17, table `component_holds`, `PUT /api/devices/{id}/hold {component,
+  mode ignore|skip|snooze|clear, days}`): an ignored, skipped (one available version;
+  a newer one lifts it) or snoozed update is not counted (`UpdateCounts`, sidebar
+  badge), not notified and never auto-updated; manual updates still work. Components
+  carry `hold` (active only) and `availableSince` (first seen, kept while the same
+  version is offered).
+- Auto/scheduled rules in `policy`: `minAgeDays` (age from `meta.releasedAt`, unix
+  seconds, if the integration reports it, else `availableSince`) and `skipMajor`
+  (`MajorJump`: first number grows; 4+ digit/CalVer majors never count). `PolicySelect`
+  logs every held-back update and only sends `*` when nothing was held back.
 - Optional backup-before-update per device.
 - Rollback to a pickable previous tag (Docker) or the pre-update backup/snapshot.
 - Changelog shown before updating, "reboot required" flag, EOL OS detection,

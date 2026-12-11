@@ -44,7 +44,7 @@ export function useBadges(): Record<string, number> {
   const [integ, setInteg] = useState(0);
   const load = useCallback(() => {
     if (!can('devices.view')) return;
-    get<{ components: Component[] }>('/api/updates').then((r) => setUpdates(r.components.length)).catch(() => {});
+    get<{ components: Component[] }>('/api/updates').then((r) => setUpdates(r.components.filter((c) => !c.hold).length)).catch(() => {});
   }, [can]);
   // Integrations with a newer catalog version (server caches the catalog for 30 min).
   const loadInteg = useCallback(() => {
@@ -81,7 +81,9 @@ function UpdatesPage() {
   const byDevice = new Map<number, Component[]>();
   for (const c of data.components) byDevice.set(c.deviceId, [...(byDevice.get(c.deviceId) ?? []), c]);
   const devices = data.devices.filter((d) => byDevice.has(d.id));
-  const security = data.components.filter((c) => c.security).length;
+  const security = data.components.filter((c) => c.security && !c.hold).length;
+  const active = data.components.filter((c) => !c.hold).length;
+  const hold = (deviceId: number, c: Component, mode: HoldMode, days?: number) => put(`/api/devices/${deviceId}/hold`, { component: c.id, mode, days }).then(load).catch(() => {});
   const toggle = (d: number, id: string) => setSelected((cur) => {
     const n = new Set(cur[d] ?? []);
     if (n.has(id)) n.delete(id); else n.add(id);
@@ -92,7 +94,7 @@ function UpdatesPage() {
     <>
       <div className="page-head">
         <h1 className="grow">{t('updates.title')}</h1>
-        {data.components.length > 0 && <span className="muted">{t('updates.summary', { n: data.components.length, d: devices.length, s: security })}</span>}
+        {data.components.length > 0 && <span className="muted">{t('updates.summary', { n: active, d: devices.length, s: security })}</span>}
       </div>
       {/* Started here: stays visible even when the device has no updates left afterwards. */}
       {Object.values(started).map((job) => (
@@ -110,6 +112,7 @@ function UpdatesPage() {
       ) : devices.map((d) => {
         const comps = byDevice.get(d.id)!;
         const updatable = comps.filter((c) => c.updatable && c.group !== 'action');
+        const unheld = updatable.filter((c) => !c.hold);
         const sel = selected[d.id] ?? new Set<string>();
         const shown = expanded[d.id] ? comps : comps.slice(0, 12);
         return (
@@ -118,7 +121,8 @@ function UpdatesPage() {
               <h2 className="grow"><Link to={`/devices/${d.id}`} style={{ color: 'inherit', textDecoration: 'none' }}>{d.name}</Link></h2>
               <span className="muted small">{t('updates.count', { n: comps.length })}</span>
             </div>
-            <ComponentTable comps={shown} selected={sel} onToggle={can('updates.run') ? (id) => toggle(d.id, id) : undefined} />
+            <ComponentTable comps={shown} selected={sel} onToggle={can('updates.run') ? (id) => toggle(d.id, id) : undefined}
+              onHold={can('updates.run') ? (c, mode, days) => hold(d.id, c, mode, days) : undefined} />
             {comps.length > 12 && (
               <button className="btn subtle sm" type="button" onClick={() => setExpanded((c) => ({ ...c, [d.id]: !c[d.id] }))}>
                 {expanded[d.id] ? t('updates.less') : t('updates.more', { n: comps.length - 12 })}
@@ -127,7 +131,7 @@ function UpdatesPage() {
             {can('updates.run') && updatable.length > 0 && (
               <div className="row">
                 <button className="btn" type="button" disabled={sel.size === 0} onClick={() => setConfirm({ device: d, comps: updatable.filter((c) => sel.has(c.id)), all: false })}>{t('sw.updateSelected', { n: sel.size })}</button>
-                <button className="btn ghost" type="button" onClick={() => setConfirm({ device: d, comps: updatable, all: true })}>{t('updates.updateAll')}</button>
+                {unheld.length > 0 && <button className="btn ghost" type="button" onClick={() => setConfirm({ device: d, comps: unheld, all: unheld.length === updatable.length })}>{t('updates.updateAll')}</button>}
               </div>
             )}
           </section>
@@ -217,9 +221,38 @@ export function LastUpdateProblem({ jobs }: { jobs: Job[] }) {
   );
 }
 
-function ComponentTable({ comps, selected, onToggle, onChangelog, onChoose }: {
+type HoldMode = 'ignore' | 'skip' | 'snooze' | 'clear';
+
+/** Pill for an ignored, skipped or snoozed update. */
+function HoldPill({ c }: { c: Component }) {
+  const t = useT();
+  const lang = useLang();
+  if (!c.hold || !c.updateAvailable) return null;
+  const label = c.hold.until ? t('hold.snoozedUntil', { date: formatTime(lang, c.hold.until) }) : c.hold.version ? t('hold.skipped') : t('hold.ignored');
+  return <span className="pill off" title={t('hold.hint')}>{label}</span>;
+}
+
+/** Ignore, skip, snooze or release one update. */
+function HoldSelect({ c, onHold }: { c: Component; onHold: (c: Component, mode: HoldMode, days?: number) => void }) {
+  const t = useT();
+  return (
+    <select className="sm" aria-label={t('hold.menu')} value="" style={{ width: 'auto' }}
+      onChange={(e) => { const [m, d] = e.target.value.split(':'); if (m) onHold(c, m as HoldMode, d ? Number(d) : undefined); }}>
+      <option value="">{t('hold.menu')}</option>
+      {c.hold ? <option value="clear">{t('hold.clear')}</option> : <>
+        <option value="skip">{t('hold.skip')}</option>
+        <option value="snooze:7">{t('hold.snooze', { n: 7 })}</option>
+        <option value="snooze:30">{t('hold.snooze', { n: 30 })}</option>
+        <option value="ignore">{t('hold.ignore')}</option>
+      </>}
+    </select>
+  );
+}
+
+function ComponentTable({ comps, selected, onToggle, onChangelog, onChoose, onHold }: {
   comps: Component[]; selected?: Set<string>; onToggle?: (id: string) => void;
   onChangelog?: (c: Component) => void; onChoose?: (c: Component) => void;
+  onHold?: (c: Component, mode: HoldMode, days?: number) => void;
 }) {
   const t = useT();
   return (
@@ -228,7 +261,7 @@ function ComponentTable({ comps, selected, onToggle, onChangelog, onChoose }: {
         <thead><tr>{onToggle && <th style={{ width: 32 }}></th>}<th>{t('sw.component')}</th><th>{t('sw.installed')}</th><th>{t('sw.available')}</th><th></th></tr></thead>
         <tbody>
           {comps.map((c) => (
-            <tr key={c.id}>
+            <tr key={c.id} style={c.hold && c.updateAvailable ? { opacity: 0.6 } : undefined}>
               {onToggle && <td>{c.updateAvailable && c.updatable && <input type="checkbox" aria-label={c.name} checked={selected!.has(c.id)} onChange={() => onToggle(c.id)} />}</td>}
               <td><strong>{c.name}</strong>{c.meta?.summary && <span className="muted small"> · {c.meta.summary}</span>} <span className="chip">{t('group.' + c.group) !== 'group.' + c.group ? t('group.' + c.group) : c.group}</span></td>
               <td className="mono small">{c.installed || '–'}</td>
@@ -238,9 +271,11 @@ function ComponentTable({ comps, selected, onToggle, onChangelog, onChoose }: {
                   {c.security && c.updateAvailable && <span className="pill crit">{t('sw.security')}</span>}
                   {!c.updatable && c.updateAvailable && <span className="pill off" title={t('sw.notifyOnlyHint')}>{t('sw.notifyOnly')}</span>}
                   <WarningPill c={c} />
+                  <HoldPill c={c} />
                   {onChangelog && (c.updateAvailable || c.group === 'container') && c.group !== 'action' ? <button type="button" className="btn subtle sm" onClick={() => onChangelog(c)}>{t('sw.changelog')}</button>
                     : c.meta?.changelog && <a className="small" href={c.meta.changelog} target="_blank" rel="noreferrer">{t('sw.changelog')}</a>}
                   {onChoose && c.group === 'container' && c.updatable && <button type="button" className="btn subtle sm" onClick={() => onChoose(c)}>{t('sw.choose')}</button>}
+                  {onHold && c.updateAvailable && c.group !== 'action' && <HoldSelect c={c} onHold={onHold} />}
                 </span>
               </td>
             </tr>
@@ -402,6 +437,8 @@ function SoftwareCard({ device }: { device: Device }) {
 
   const running = sw.jobs.find((j) => j.status === 'running' || j.status === 'queued');
   const pending = sw.components.filter((c) => c.updateAvailable && c.updatable);
+  const unheld = pending.filter((c) => !c.hold);
+  const hold = (c: Component, mode: HoldMode, days?: number) => run(async () => { await put(`/api/devices/${device.id}/hold`, { component: c.id, mode, days }); load(); });
   const facts = sw.facts.facts ?? {};
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const scan = () => run(async () => { await post(`/api/devices/${device.id}/scan`); load(); });
@@ -425,17 +462,18 @@ function SoftwareCard({ device }: { device: Device }) {
       {sw.components.length > 0 && (
         <>
           <div className="row">
-            <label className="check"><input type="checkbox" checked={onlyUpdates} onChange={(e) => setOnlyUpdates(e.target.checked)} />{t('sw.onlyUpdates', { n: pending.length })}</label>
+            <label className="check"><input type="checkbox" checked={onlyUpdates} onChange={(e) => setOnlyUpdates(e.target.checked)} />{t('sw.onlyUpdates', { n: unheld.length })}</label>
             <span style={{ flex: 1 }} />
             {sw.components.length > 10 && <input id="sw-filter" type="text" placeholder={t('sw.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} style={{ maxWidth: 220 }} />}
           </div>
           <ComponentTable comps={comps} selected={selected} onToggle={can('updates.run') ? toggle : undefined}
             onChangelog={integ.capabilities.includes('changelog') ? setLogFor : undefined}
-            onChoose={integ.capabilities.includes('choose') && can('updates.run') ? setChooseFor : undefined} />
+            onChoose={integ.capabilities.includes('choose') && can('updates.run') ? setChooseFor : undefined}
+            onHold={can('updates.run') ? hold : undefined} />
           {can('updates.run') && pending.length > 0 && (
             <div className="row">
               <button className="btn" type="button" disabled={busy || selected.size === 0 || !!running} onClick={() => setConfirm({ comps: pending.filter((c) => selected.has(c.id)), all: false })}>{t('sw.updateSelected', { n: selected.size })}</button>
-              <button className="btn ghost" type="button" disabled={busy || !!running} onClick={() => setConfirm({ comps: pending, all: true })}>{t('sw.updateAll')}</button>
+              {unheld.length > 0 && <button className="btn ghost" type="button" disabled={busy || !!running} onClick={() => setConfirm({ comps: unheld, all: unheld.length === pending.length })}>{t('sw.updateAll')}</button>}
             </div>
           )}
         </>

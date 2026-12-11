@@ -62,15 +62,47 @@ type Component struct {
 	Updatable       bool            `json:"updatable"`
 	Meta            json.RawMessage `json:"meta"`
 	UpdatedAt       int64           `json:"updatedAt"`
+	// AvailableSince is when this available version was first seen (0 = no update).
+	AvailableSince int64 `json:"availableSince"`
+	// Hold is set when the user ignores, skips or snoozes this update.
+	Hold *Hold `json:"hold,omitempty"`
 }
 
-const compCols = "device_id, component_id, name, grp, installed, available, update_available, security, updatable, meta, updated_at"
+// Hold keeps one component out of update counts, notifications and automatic
+// updates. Version set = only that available version is skipped; Until set = until
+// then (snooze); neither = ignored for good. Manual updates still work.
+type Hold struct {
+	Version string `json:"version,omitempty"`
+	Until   int64  `json:"until,omitempty"`
+}
+
+// Active reports whether the hold applies to a component offering available.
+func (h Hold) Active(available string, at int64) bool {
+	return (h.Until == 0 || h.Until > at) && (h.Version == "" || h.Version == available)
+}
+
+// Held reports whether an active hold covers the component.
+func (c Component) Held() bool { return c.Hold != nil }
+
+const compCols = "device_id, component_id, name, grp, installed, available, update_available, security, updatable, meta, updated_at, available_since"
+
+// holdJoin adds the active hold of each component (h.version/h.until are NULL
+// without one). Takes the current time as its only argument.
+const holdJoin = ` LEFT JOIN component_holds h ON h.device_id = c.device_id AND h.component_id = c.component_id
+	AND (h.until = 0 OR h.until > ?) AND (h.version = '' OR h.version = c.available)`
+
+const compSelect = "SELECT c.device_id, c.component_id, c.name, c.grp, c.installed, c.available, c.update_available, c.security, c.updatable, c.meta, c.updated_at, c.available_since, h.version, h.until FROM components c" + holdJoin
 
 func scanComp(row interface{ Scan(...any) error }) (Component, error) {
 	var c Component
 	var meta string
-	err := row.Scan(&c.DeviceID, &c.ID, &c.Name, &c.Group, &c.Installed, &c.Available, &c.UpdateAvailable, &c.Security, &c.Updatable, &meta, &c.UpdatedAt)
+	var hv sql.NullString
+	var hu sql.NullInt64
+	err := row.Scan(&c.DeviceID, &c.ID, &c.Name, &c.Group, &c.Installed, &c.Available, &c.UpdateAvailable, &c.Security, &c.Updatable, &meta, &c.UpdatedAt, &c.AvailableSince, &hv, &hu)
 	c.Meta = json.RawMessage(meta)
+	if hv.Valid {
+		c.Hold = &Hold{Version: hv.String, Until: hu.Int64}
+	}
 	return c, err
 }
 
@@ -93,14 +125,28 @@ func queryComps(ctx context.Context, db *sql.DB, q string, args ...any) ([]Compo
 
 // Components returns a device's components, updates first.
 func (s *Store) Components(ctx context.Context, deviceID int64) ([]Component, error) {
-	return queryComps(ctx, s.DB, "SELECT "+compCols+" FROM components WHERE device_id = ? ORDER BY update_available DESC, security DESC, grp, name COLLATE NOCASE", deviceID)
+	return queryComps(ctx, s.DB, compSelect+" WHERE c.device_id = ? ORDER BY c.update_available DESC, c.security DESC, c.grp, c.name COLLATE NOCASE", now(), deviceID)
 }
 
 // PendingUpdates returns every component with an update across active devices.
 func (s *Store) PendingUpdates(ctx context.Context) ([]Component, error) {
-	return queryComps(ctx, s.DB, `SELECT `+compCols+` FROM components c WHERE update_available = 1
+	return queryComps(ctx, s.DB, compSelect+` WHERE c.update_available = 1
 		AND EXISTS (SELECT 1 FROM devices d WHERE d.id = c.device_id AND d.status = 'active')
-		ORDER BY device_id, security DESC, name COLLATE NOCASE`)
+		ORDER BY c.device_id, c.security DESC, c.name COLLATE NOCASE`, now())
+}
+
+// SetHold ignores, skips or snoozes one component (replacing an earlier hold).
+func (s *Store) SetHold(ctx context.Context, deviceID int64, componentID string, h Hold) error {
+	_, err := s.DB.ExecContext(ctx, `INSERT INTO component_holds(device_id, component_id, version, until, created_at) VALUES(?, ?, ?, ?, ?)
+		ON CONFLICT(device_id, component_id) DO UPDATE SET version = excluded.version, until = excluded.until, created_at = excluded.created_at`,
+		deviceID, componentID, h.Version, h.Until, now())
+	return err
+}
+
+// ClearHold removes a component's hold.
+func (s *Store) ClearHold(ctx context.Context, deviceID int64, componentID string) error {
+	_, err := s.DB.ExecContext(ctx, "DELETE FROM component_holds WHERE device_id = ? AND component_id = ?", deviceID, componentID)
+	return err
 }
 
 // ReplaceComponents stores a fresh scan result and records version changes in the
@@ -111,15 +157,20 @@ func (s *Store) ReplaceComponents(ctx context.Context, deviceID int64, comps []C
 		return 0, err
 	}
 	defer tx.Rollback()
-	old := map[string]string{}
-	rows, err := tx.QueryContext(ctx, "SELECT component_id, installed FROM components WHERE device_id = ?", deviceID)
+	type prevRow struct {
+		installed, available string
+		since                int64
+	}
+	old := map[string]prevRow{}
+	rows, err := tx.QueryContext(ctx, "SELECT component_id, installed, available, available_since FROM components WHERE device_id = ?", deviceID)
 	if err != nil {
 		return 0, err
 	}
 	for rows.Next() {
-		var id, v string
-		rows.Scan(&id, &v)
-		old[id] = v
+		var id string
+		var p prevRow
+		rows.Scan(&id, &p.installed, &p.available, &p.since)
+		old[id] = p
 	}
 	rows.Close()
 	if _, err := tx.ExecContext(ctx, "DELETE FROM components WHERE device_id = ?", deviceID); err != nil {
@@ -131,14 +182,22 @@ func (s *Store) ReplaceComponents(ctx context.Context, deviceID int64, comps []C
 		if len(c.Meta) == 0 {
 			c.Meta = json.RawMessage("{}")
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO components(`+compCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			deviceID, c.ID, c.Name, c.Group, c.Installed, c.Available, c.UpdateAvailable, c.Security, c.Updatable, string(c.Meta), t); err != nil {
+		prev, seen := old[c.ID]
+		since := int64(0)
+		if c.UpdateAvailable {
+			since = t
+			if seen && prev.since > 0 && prev.available == c.Available {
+				since = prev.since
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO components(`+compCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			deviceID, c.ID, c.Name, c.Group, c.Installed, c.Available, c.UpdateAvailable, c.Security, c.Updatable, string(c.Meta), t, since); err != nil {
 			return 0, err
 		}
-		if prev, ok := old[c.ID]; ok && prev != c.Installed && c.Installed != "" {
+		if seen && prev.installed != c.Installed && c.Installed != "" {
 			changed++
 			if _, err := tx.ExecContext(ctx, "INSERT INTO version_history(device_id, component_id, name, old_version, new_version, at) VALUES(?, ?, ?, ?, ?, ?)",
-				deviceID, c.ID, c.Name, prev, c.Installed, t); err != nil {
+				deviceID, c.ID, c.Name, prev.installed, c.Installed, t); err != nil {
 				return 0, err
 			}
 		}
@@ -220,9 +279,11 @@ func (s *Store) DeviceFacts(ctx context.Context, deviceID int64) (Facts, error) 
 	return f, err
 }
 
-// UpdateCounts returns pending update and security counts per device.
+// UpdateCounts returns pending update and security counts per device (held
+// components do not count).
 func (s *Store) UpdateCounts(ctx context.Context) (map[int64][2]int, error) {
-	rows, err := s.DB.QueryContext(ctx, "SELECT device_id, SUM(update_available), SUM(update_available AND security) FROM components GROUP BY device_id")
+	rows, err := s.DB.QueryContext(ctx, `SELECT c.device_id, SUM(c.update_available AND h.version IS NULL), SUM(c.update_available AND c.security AND h.version IS NULL)
+		FROM components c`+holdJoin+` GROUP BY c.device_id`, now())
 	if err != nil {
 		return nil, err
 	}

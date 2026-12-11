@@ -54,6 +54,15 @@ function AutomationCard({ device }: { device: Device }) {
             <span className="hint">{t('auto.scopeHint')}</span>
           </label>
         )}
+        {p.mode !== 'manual' && (
+          <label className="field">{t('auto.minAge')}
+            <input id="pol-minage" type="number" min={0} max={365} value={p.minAgeDays ?? 0} disabled={!manage} onChange={(e) => setP({ ...p, minAgeDays: Number(e.target.value) })} style={{ maxWidth: 140 }} />
+            <span className="hint">{t('auto.minAgeHint')}</span>
+          </label>
+        )}
+        {p.mode !== 'manual' && (
+          <label className="check"><input id="pol-skipmajor" type="checkbox" checked={!!p.skipMajor} disabled={!manage} onChange={(e) => setP({ ...p, skipMajor: e.target.checked })} />{t('auto.skipMajor')}</label>
+        )}
         <label className="field">{t('auto.offline')}
           <input id="pol-offline" type="number" min={0} max={10080} value={offMin} disabled={!manage} onChange={(e) => setOffMin(Number(e.target.value))} style={{ maxWidth: 140 }} />
           <span className="hint">{t('auto.offlineHint')}</span>
