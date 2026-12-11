@@ -77,3 +77,16 @@ func TestLiveProxmox(t *testing.T) {
 	liveCall(t, "proxmox", host, id, tok,
 		map[string]any{"insecure": true, "refreshLists": false, "includeLXC": true}, "detect", "discover", "busy", "metrics")
 }
+
+// Devices without a login: WLED_HOST, TASMOTA_HOST, SLZB_HOST, HBRF_HOST (detect only;
+// no password is set, so HB-RF-ETH and Tasmota never update).
+func TestLiveDevices(t *testing.T) {
+	if os.Getenv("HW_LIVE") != "1" {
+		t.Skip("HW_LIVE not set")
+	}
+	for id, env := range map[string]string{"wled": "WLED_HOST", "tasmota": "TASMOTA_HOST", "slzb": "SLZB_HOST", "hb-rf-eth": "HBRF_HOST"} {
+		if h := os.Getenv(env); h != "" {
+			liveCall(t, id, h, "", "", map[string]any{}, "detect")
+		}
+	}
+}

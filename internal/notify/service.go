@@ -248,7 +248,7 @@ func (s *Service) onSoftware(ctx context.Context, deviceID int64) {
 	for _, w := range []string{"undervoltage", "disk_problems", "datastore_full", "backup_old", "backup_errors", "unifi_offline", "eol",
 		"public_flash", "public_shares", "smb1_on", "upnp_on", "autostart_off", "no_healthcheck", "latest_tag", "stale_share_cfg",
 		"privileged", "no_notify_agent", "stale_template", "docker_img_full",
-		"npm_host_offline", "npm_cert_expiring", "npm_upstream_down"} {
+		"npm_host_offline", "npm_cert_expiring", "npm_upstream_down", "weak_wifi", "ccu_restart_required", "ccu_not_connected"} {
 		if !present[w] {
 			_ = s.St.ClearSent(ctx, fmt.Sprintf("warn:%d:%s:", deviceID, w))
 		}
@@ -269,6 +269,7 @@ func warningText(lang, w string) string {
 		"datastore_full": "A backup datastore is almost full.", "backup_old": "The newest backup is older than the limit.",
 		"backup_errors": "Backup tasks failed in the last 7 days.", "unifi_offline": "UniFi devices are offline.",
 		"eol":       "The operating system no longer receives updates.",
+		"weak_wifi": "Weak Wi-Fi signal.", "ccu_restart_required": "The CCU must be restarted to use the radio module again.", "ccu_not_connected": "No CCU is connected to the radio module.",
 		"disk_full": "A file system is more than 90% full.", "hot": "A temperature sensor reports 80 °C or more.",
 		"smart_failing": "A disk's SMART self-assessment failed. Replace it soon.",
 		"public_flash":  "The Unraid flash share is Public.", "public_shares": "Unraid shares are exported as Public.",
@@ -281,6 +282,7 @@ func warningText(lang, w string) string {
 		"npm_upstream_down": "A proxy host's upstream does not answer.",
 	}
 	de := map[string]string{
+		"weak_wifi": "Schwaches WLAN-Signal.", "ccu_restart_required": "Die CCU muss neu gestartet werden, um das Funkmodul wieder zu nutzen.", "ccu_not_connected": "Keine CCU ist mit dem Funkmodul verbunden.",
 		"undervoltage": "Der Pi hat Unterspannung gemeldet.", "disk_problems": "Eine Platte meldet Fehler, ist deaktiviert oder zu heiß.",
 		"datastore_full": "Ein Backup-Datastore ist fast voll.", "backup_old": "Das neueste Backup ist älter als die Grenze.",
 		"backup_errors": "Backup-Tasks sind in den letzten 7 Tagen fehlgeschlagen.", "unifi_offline": "UniFi-Geräte sind offline.",

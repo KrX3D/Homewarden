@@ -1098,5 +1098,8 @@
  "auto.skipMajor": "Leave major version jumps (1.x to 2.x) to a manual update",
  "error.invalid_days": "The number of days must be between 1 and 365.",
  "error.invalid_mode": "Unknown hold mode.",
- "error.no_update": "This component has no update to skip."
+ "error.no_update": "This component has no update to skip.",
+ "factWarn.weak_wifi": "Weak Wi-Fi signal (below 30%).",
+ "factWarn.ccu_restart_required": "The CCU must be restarted to use the radio module again.",
+ "factWarn.ccu_not_connected": "No CCU is connected to the radio module."
 }

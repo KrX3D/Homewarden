@@ -438,6 +438,19 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   `local` in /var/lib/docker/unraid-update-status.json and never re-reads it, so containers
   updated outside Unraid show "update ready" forever. Each detect sets `local` to the
   image's current repo digest (`statusFixes`, pure + tested) and rewrites the file.
+- Device integrations 0.9.0 (beta), all over plain HTTP on port 80, no SSH:
+  wled (/json/info; releases of setting `releaseRepo`, else the repo the firmware reports,
+  else wled/WLED; notify only, WLED cannot download firmware), tasmota (/cm Status 0,
+  optional password credential; `Upgrade 1` only when OtaUrl is an http(s) URL, a note
+  in OtaUrl (the user's bitShake SML build) keeps it notify only), slzb (/ha_info;
+  SLZB-OS from smlight.tech ota.php?type=ESP, reported only when newer: that list still
+  ends at 2.9.x while devices run 3.4.x, so it rarely fires; notify only),
+  hb-rf-eth (/sysinfo.json has the device's own latestVersion; with the admin password:
+  login.json token, /api/update, check + install on the device, KrX3D fork only).
+  hb-rf-eth and slzb detect verified read-only on the real devices (2026-12-11);
+  wled/tasmota: pure helpers tested, field names taken from the real devices' JSON
+  (curl), detect not yet run against them (VLAN 20 is not reachable from the test
+  Docker host). `TestLiveDevices` (HW_LIVE, *_HOST env).
 - `ssh.exec` with `sudo: true` adds no sudo when the SSH user is root. The sudo prefix
   only covers one command, so `conn.Sudo` rejects privileged lines with an unquoted
   `;`, `&&`, `||`, `|`, `&`, newline, `$(` or backtick (redirections like `2>&1` are
