@@ -503,6 +503,41 @@ func (s *Software) stateFromScan(ctx context.Context, d store.Device, ok bool) {
 	}
 }
 
+// UpdateList names the components an update works on, one per line with versions
+// ("- Name: 1.0 -> 1.1"), instead of ids like wu:<guid>.
+func UpdateList(comps []store.Component, ids []string) string {
+	byID := map[string]store.Component{}
+	for _, c := range comps {
+		byID[c.ID] = c
+	}
+	lines := []string{}
+	for _, id := range ids {
+		if id == "*" {
+			lines = append(lines, "- everything that has an update")
+			continue
+		}
+		base, pick, _ := strings.Cut(id, "@")
+		c, ok := byID[base]
+		if !ok {
+			lines = append(lines, "- "+id)
+			continue
+		}
+		to := c.Available
+		if pick != "" {
+			to = pick
+		}
+		line := "- " + c.Name
+		switch {
+		case c.Installed != "" && to != "":
+			line += ": " + c.Installed + " -> " + to
+		case to != "" && !strings.Contains(c.Name, to):
+			line += " (" + to + ")"
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
+}
+
 // UpdateParams are the parameters of an update job.
 type UpdateParams struct {
 	Components []string `json:"components"` // ids, or ["*"] for everything
@@ -564,7 +599,7 @@ func (s *Software) update(ctx context.Context, run *Run) (string, any, error) {
 		}
 	}
 	before, _ := s.St.Components(ctx, d.ID)
-	run.Log("Updating %s on %s", strings.Join(p.Components, ", "), d.Name)
+	run.Log("Updating on %s:\n%s", d.Name, UpdateList(before, p.Components))
 	raw, err := s.Host.Call(ctx, in, d, "update", p.Components, func(l string) { run.Log("%s", l) })
 	if err != nil {
 		run.Log("Update failed. Scanning again to show the current state.")

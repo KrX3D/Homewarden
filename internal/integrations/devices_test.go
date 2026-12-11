@@ -65,3 +65,19 @@ func TestDockerUnusedImages(t *testing.T) {
 		t.Fatalf("got %v", imgs)
 	}
 }
+
+func TestWindowsParseWuResult(t *testing.T) {
+	out := "title=2026-12 Cumulative Update for Windows 10 Version 22H2 (KB5143583)\r\nkb=5143583\r\ndownload=2\r\nresult=2\r\nreboot=True\r\n"
+	r := runPure(t, "windows", "parseWuResult", map[string]any{"out": out})["result"].(map[string]any)
+	if r["ok"] != true || r["kb"] != "KB5143583" || r["reboot"] != true || r["text"] != "installed" {
+		t.Fatalf("got %v", r)
+	}
+	r = runPure(t, "windows", "parseWuResult", map[string]any{"out": "title=X\nkb=1\ndownload=4\n"})["result"].(map[string]any)
+	if r["ok"] != false || r["text"] != "no result (download failed)" {
+		t.Fatalf("got %v", r)
+	}
+	r = runPure(t, "windows", "parseWuResult", map[string]any{"out": "result=gone"})["result"].(map[string]any)
+	if r["ok"] != true {
+		t.Fatalf("gone: %v", r)
+	}
+}

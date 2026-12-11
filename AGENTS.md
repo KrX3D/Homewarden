@@ -423,6 +423,10 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   agent and logs its `##deploydeck:` line. Share login is sent on stdin. Verified
   read-only against the real share from a real PC. Not replaced: script editing via
   Gitea PRs, code signing, container-side (pwsh on Linux) runs.
+- Windows 0.11.4: Windows Update installs one update per agent call (`WU_ONE`, search by
+  `UpdateID='<guid>'`), logging `[n/N] <title>: installed|failed|... (restart needed)`;
+  `parseWuResult` is pure + tested; the script itself not yet run on a real PC. The core
+  update log lists component names and versions (`UpdateList`), not ids.
 - Agent on Windows strips PSModulePath before starting powershell.exe (PS 7's path breaks
   5.1 built-in modules).
 - Unraid: SSH as root; plugins via `/usr/local/sbin/plugin check|update <file>.plg`;

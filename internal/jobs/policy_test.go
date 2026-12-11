@@ -138,3 +138,15 @@ func TestAutoScanDue(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateList(t *testing.T) {
+	comps := []store.Component{
+		{ID: "wu:e498", Name: "2026-12 Cumulative Update (KB5143583)", Available: "KB5143583"},
+		{ID: "ctr:x", Name: "x", Installed: "1.0", Available: "1.1"},
+	}
+	got := UpdateList(comps, []string{"wu:e498", "ctr:x@2.0", "gone"})
+	want := "- 2026-12 Cumulative Update (KB5143583)\n- x: 1.0 -> 2.0\n- gone"
+	if got != want {
+		t.Fatalf("got\n%s", got)
+	}
+}
