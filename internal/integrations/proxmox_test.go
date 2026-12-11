@@ -168,7 +168,7 @@ func TestUniFiDetect(t *testing.T) {
 	}))
 	defer srv.Close()
 	// The fake checks X-API-KEY against the credential secret runDetect stores.
-	res := runDetect(t, "unifi", srv, map[string]any{"insecure": true, "unifiOS": true, "site": "default"})
+	res := runDetect(t, "unifi", srv, map[string]any{"insecure": true, "unifiOS": true, "site": "default", "releaseCheck": "off"})
 	comps := res["components"].([]any)
 	if len(comps) != 3 {
 		t.Fatalf("want app + 2 devices, got %v", comps)
@@ -231,7 +231,7 @@ func TestUniFiDiscoverNetwork(t *testing.T) {
 func TestUniFiWrongDevice(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	srv.Close() // nothing listens: like picking UniFi on a device that is not the console
-	_, err := runFn(t, "unifi", srv, map[string]any{"insecure": true, "unifiOS": true, "site": "default"}, "detect")
+	_, err := runFn(t, "unifi", srv, map[string]any{"insecure": true, "unifiOS": true, "site": "default", "releaseCheck": "off"}, "detect")
 	if err == nil || !strings.Contains(err.Error(), "only on the console") {
 		t.Fatalf("want a hint about the console, got %v", err)
 	}

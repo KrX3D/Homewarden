@@ -200,6 +200,14 @@ decision is made or changed, update it in the same PR.
   SSID, signal, VLAN, uptime) on each scan of the console; `importClients` only decides
   whether unknown clients also land in the inbox. A discovered entry matching the
   parent itself (the UDM in its own device list) is skipped.
+- UniFi 0.11.0: the Network application row compares sysinfo `version` with Ubiquiti's
+  release list (public GraphQL at community.svc.ui.com, the API behind
+  community.ui.com/releases; `pickNetworkRelease`, setting `releaseCheck` GA|RC|off) and
+  links the release page as `meta.changelog`; firmware rows get the link of the matching
+  release (`matchFirmwareRelease`). Release notes text is not in that API (content is
+  null), so the changelog is a link. The app stays notify-only: UniFi OS refuses app
+  updates with an API key (401), the local-login endpoint is undocumented, and major
+  versions change the firewall model (ZBF), so the user updates it in UniFi OS.
 - UniFi `call()` turns connection errors into a hint that UniFi belongs on the console
   (users picked it on other devices to get network info).
 - Network scan renames known devices whose name looks generated (container id, IP)
@@ -299,6 +307,13 @@ decision is made or changed, update it in the same PR.
   `suggestFor` in monitors.tsx): known web UIs (HA, OctoPrint, Proxmox, PBS, UniFi,
   DeployDeck) get HTTP, else the device's tcp ready port, else ping. Online devices are
   preselected; hidden suggestions are a per-browser convenience in localStorage.
+- Changelogs: `ChangelogModal` renders Markdown (`components/markdown.tsx`: headings,
+  lists, code, quotes, links http(s) only, React elements, no innerHTML) when the text
+  looks like Markdown, else a `pre` (Debian changelogs). The button shows for every row
+  with `meta.changelog`, also without the `changelog` capability; then
+  `GET /api/devices/{id}/changelog` fetches GitHub release notes for GitHub release
+  links (`githubReleasesAPI`) and returns other links bare. Also on the Updates page.
+  Proxmox/PBS packages: API `apt/changelog`; Windows Update rows link the KB article.
 - `Modal`: fixed title, own-scrolling body (`min-width: 0`, so wide `pre`/tables stay
   inside), footer always visible. `wide` for scripts, changelogs, scan results.
 

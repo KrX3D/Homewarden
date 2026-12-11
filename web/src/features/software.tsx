@@ -9,6 +9,7 @@ import { formatAgo, formatTime, useLang, useT, type Lang } from '../i18n';
 import { useSession } from '../session';
 import { useEvents } from '../useEvents';
 import { ConfirmButton, ErrorAlert, Modal, Spinner, useAction } from '../components/ui';
+import { Markdown, looksLikeMarkdown } from '../components/markdown';
 import { IconJobs, IconPuzzle, IconRefresh, IconUpdates } from '../components/icons';
 import { deviceSections, navItems } from '../extensions';
 import { PortsList, type Port } from './network';
@@ -67,6 +68,7 @@ function UpdatesPage() {
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   const [confirm, setConfirm] = useState<{ device: Device; comps: Component[]; all: boolean } | null>(null);
   const [started, setStarted] = useState<Record<number, Job>>({});
+  const [logFor, setLogFor] = useState<Component | null>(null);
   const load = useCallback(() => { get<{ components: Component[]; devices: Device[] }>('/api/updates').then(setData).catch(() => {}); }, []);
   useEffect(() => { load(); }, [load]);
   useEvents({
@@ -122,7 +124,8 @@ function UpdatesPage() {
               <span className="muted small">{t('updates.count', { n: comps.length })}</span>
             </div>
             <ComponentTable comps={shown} selected={sel} onToggle={can('updates.run') ? (id) => toggle(d.id, id) : undefined}
-              onHold={can('updates.run') ? (c, mode, days) => hold(d.id, c, mode, days) : undefined} />
+              onHold={can('updates.run') ? (c, mode, days) => hold(d.id, c, mode, days) : undefined}
+              onChangelog={setLogFor} changelogCap={!!integrations.find((i) => i.id === d.kind)?.capabilities.includes('changelog')} />
             {comps.length > 12 && (
               <button className="btn subtle sm" type="button" onClick={() => setExpanded((c) => ({ ...c, [d.id]: !c[d.id] }))}>
                 {expanded[d.id] ? t('updates.less') : t('updates.more', { n: comps.length - 12 })}
@@ -137,6 +140,7 @@ function UpdatesPage() {
           </section>
         );
       })}
+      {logFor && <ChangelogModal device={{ id: logFor.deviceId }} comp={logFor} onClose={() => setLogFor(null)} />}
       {confirm && <UpdateModal device={confirm.device} comps={confirm.comps} all={confirm.all}
         busyCheck={!!integrations.find((i) => i.id === confirm.device.kind)?.capabilities.includes('busy')}
         onClose={() => setConfirm(null)} onStarted={(job) => {
@@ -249,9 +253,10 @@ function HoldSelect({ c, onHold }: { c: Component; onHold: (c: Component, mode: 
   );
 }
 
-function ComponentTable({ comps, selected, onToggle, onChangelog, onChoose, onHold }: {
+function ComponentTable({ comps, selected, onToggle, onChangelog, changelogCap, onChoose, onHold }: {
   comps: Component[]; selected?: Set<string>; onToggle?: (id: string) => void;
-  onChangelog?: (c: Component) => void; onChoose?: (c: Component) => void;
+  /** Opens the changelog; changelogCap = the integration has changelog() (else only rows with a meta.changelog link). */
+  onChangelog?: (c: Component) => void; changelogCap?: boolean; onChoose?: (c: Component) => void;
   onHold?: (c: Component, mode: HoldMode, days?: number) => void;
 }) {
   const t = useT();
@@ -272,7 +277,7 @@ function ComponentTable({ comps, selected, onToggle, onChangelog, onChoose, onHo
                   {!c.updatable && c.updateAvailable && <span className="pill off" title={t('sw.notifyOnlyHint')}>{t('sw.notifyOnly')}</span>}
                   <WarningPill c={c} />
                   <HoldPill c={c} />
-                  {onChangelog && (c.updateAvailable || c.group === 'container') && c.group !== 'action' ? <button type="button" className="btn subtle sm" onClick={() => onChangelog(c)}>{t('sw.changelog')}</button>
+                  {onChangelog && c.group !== 'action' && ((changelogCap && (c.updateAvailable || c.group === 'container')) || c.meta?.changelog) ? <button type="button" className="btn subtle sm" onClick={() => onChangelog(c)}>{t('sw.changelog')}</button>
                     : c.meta?.changelog && <a className="small" href={c.meta.changelog} target="_blank" rel="noreferrer">{t('sw.changelog')}</a>}
                   {onChoose && c.group === 'container' && c.updatable && <button type="button" className="btn subtle sm" onClick={() => onChoose(c)}>{t('sw.choose')}</button>}
                   {onHold && c.updateAvailable && c.group !== 'action' && <HoldSelect c={c} onHold={onHold} />}
@@ -467,7 +472,7 @@ function SoftwareCard({ device }: { device: Device }) {
             {sw.components.length > 10 && <input id="sw-filter" type="text" placeholder={t('sw.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} style={{ maxWidth: 220 }} />}
           </div>
           <ComponentTable comps={comps} selected={selected} onToggle={can('updates.run') ? toggle : undefined}
-            onChangelog={integ.capabilities.includes('changelog') ? setLogFor : undefined}
+            onChangelog={setLogFor} changelogCap={integ.capabilities.includes('changelog')}
             onChoose={integ.capabilities.includes('choose') && can('updates.run') ? setChooseFor : undefined}
             onHold={can('updates.run') ? hold : undefined} />
           {can('updates.run') && pending.length > 0 && (
@@ -513,7 +518,7 @@ function SoftwareCard({ device }: { device: Device }) {
   );
 }
 
-function ChangelogModal({ device, comp, onClose }: { device: Device; comp: Component; onClose: () => void }) {
+function ChangelogModal({ device, comp, onClose }: { device: { id: number }; comp: Component; onClose: () => void }) {
   const t = useT();
   const [data, setData] = useState<{ text: string; url: string } | null>(null);
   const { error, run } = useAction();
@@ -521,7 +526,8 @@ function ChangelogModal({ device, comp, onClose }: { device: Device; comp: Compo
   return (
     <Modal wide title={t('sw.changelogOf', { name: comp.name })} onClose={onClose} footer={<button className="btn" type="button" onClick={onClose}>{t('common.close')}</button>}>
       {!data && !error && <Spinner />}
-      {data && (data.text ? <pre className="log" style={{ maxHeight: '60vh' }}>{data.text}</pre> : <p className="muted small">{t('sw.noChangelog')}</p>)}
+      {data && (data.text ? (looksLikeMarkdown(data.text) ? <Markdown text={data.text} /> : <pre className="log" style={{ maxHeight: '60vh' }}>{data.text}</pre>)
+        : <p className="muted small">{data.url ? t('sw.changelogLinkOnly') : t('sw.noChangelog')}</p>)}
       {data?.url && <a className="small" href={data.url} target="_blank" rel="noreferrer">{data.url}</a>}
       <ErrorAlert error={error} />
     </Modal>

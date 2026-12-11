@@ -64,13 +64,67 @@ function call(ctx, method, path, body) {
 
 var TYPES = { uap: 'access point', usw: 'switch', ugw: 'gateway', udm: 'gateway', uxg: 'gateway', ucg: 'gateway', uck: 'cloud key', ubb: 'bridge', uph: 'phone' };
 
+// ---- releases from community.ui.com (public GraphQL, the API behind its Releases page)
+
+var COMMUNITY = 'https://community.svc.ui.com/';
+
+function communityReleases(ctx, args) {
+  var r = ctx.http.request({ method: 'POST', url: COMMUNITY, timeout: 20, headers: { 'Content-Type': 'application/json' },
+    body: { query: '{ releases(' + args + ') { items { id title version stage slug createdAt } } }' } });
+  if (r.status !== 200 || !r.json || !r.json.data || !r.json.data.releases) throw new Error('community.ui.com: HTTP ' + r.status);
+  return r.json.data.releases.items || [];
+}
+
+function releaseURL(rel) { return 'https://community.ui.com/releases/' + rel.slug + '/' + rel.id; }
+
+// Pure, tested: the newest Network application release of the wanted stage
+// (GA, or RC = GA and RC). Other products share the tag and are skipped.
+function pickNetworkRelease(ctx, input) {
+  var stages = input.channel === 'RC' ? { GA: 1, RC: 1 } : { GA: 1 };
+  var best = null;
+  (input.items || []).forEach(function (r) {
+    if (r.title !== 'UniFi Network Application' || !stages[r.stage] || !/^\d+(\.\d+)+$/.test(r.version || '')) return;
+    if (!best || ctx.util.compareVersions(r.version, best.version) > 0) best = r;
+  });
+  return { release: best };
+}
+
+// Pure, tested: the release notes entry of a firmware version ("6.7.63.17512" is
+// release "6.7.63"), preferring a title that names the model family.
+function matchFirmwareRelease(ctx, input) {
+  var v = String(input.version || '');
+  var hit = null;
+  (input.items || []).forEach(function (r) {
+    if (!r.version || !(v === r.version || v.indexOf(r.version + '.') === 0 || v.indexOf(r.version + '+') === 0)) return;
+    if (!hit || (input.model && r.title.indexOf(input.model) >= 0)) hit = r;
+  });
+  return { release: hit };
+}
+
 function detect(ctx) {
   var sys = (call(ctx, 'GET', '/stat/sysinfo') || [])[0] || {};
   var devs = call(ctx, 'GET', '/stat/device');
   var comps = [];
-  comps.push({ id: 'network-app', name: 'UniFi Network application', group: 'app', installed: sys.version || '',
+  var channel = setting(ctx, 'releaseCheck', 'GA');
+  var app = { id: 'network-app', name: 'UniFi Network application', group: 'app', installed: sys.version || '',
     available: sys.update_available ? 'newer version' : '', updateAvailable: !!sys.update_available, updatable: false,
-    meta: { note: 'Update it in UniFi OS, Settings, Control Plane, Updates' } });
+    meta: { note: 'Notify only: update it in UniFi OS, Settings, Control Plane, Updates (or Applications). Read the release notes first; major versions can change the firewall model.' } };
+  if (channel !== 'off') {
+    try {
+      var rel = pickNetworkRelease(ctx, { channel: channel, items: communityReleases(ctx, 'limit: 25, tags: ["unifi-network"]') }).release;
+      if (rel) {
+        app.meta.changelog = releaseURL(rel);
+        if (app.installed && ctx.util.compareVersions(rel.version, app.installed) > 0) {
+          app.available = rel.version;
+          app.updateAvailable = true;
+          app.meta.releasedAt = Math.floor(Date.parse(String(rel.createdAt).replace(/\.\d+Z$/, 'Z')) / 1000) || undefined;
+          if (rel.stage !== 'GA') app.meta.summary = 'release candidate';
+        }
+      }
+    } catch (e) { ctx.log('Network application release check: ' + (e.message || e)); }
+  }
+  comps.push(app);
+  var notes = {};
   var offline = 0;
   devs.forEach(function (d) {
     var up = !!d.upgradable;
@@ -81,6 +135,17 @@ function detect(ctx) {
       updatable: up && d.state === 1,
       meta: { warning: d.type === 'udm' || d.type === 'uxg' || d.type === 'ugw' || d.type === 'ucg' ? 'restarts-host' : 'reboots', model: d.model, ip: d.ip, state: d.state }
     });
+    // Release notes link for the offered firmware, one lookup per version.
+    if (up && d.upgrade_to_firmware && channel !== 'off') {
+      var v = d.upgrade_to_firmware;
+      if (notes[v] === undefined) {
+        try {
+          var short = (/^\d+\.\d+\.\d+/.exec(v) || [v])[0];
+          notes[v] = matchFirmwareRelease(ctx, { version: v, items: communityReleases(ctx, 'limit: 10, searchTerm: ' + JSON.stringify(short)) }).release;
+        } catch (e) { notes[v] = null; ctx.log('Firmware release notes ' + v + ': ' + (e.message || e)); }
+      }
+      if (notes[v]) comps[comps.length - 1].meta.changelog = releaseURL(notes[v]);
+    }
   });
   var facts = { networkApp: sys.version || '', site: setting(ctx, 'site', 'default'), devices: devs.length, offlineDevices: offline };
   var warnings = [];

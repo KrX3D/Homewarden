@@ -204,3 +204,16 @@ ul.plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 details.howto-box { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
 details.howto-box > summary { cursor: pointer; font-weight: 500; font-size: 14px; }
 details.howto-box[open] > summary { margin-bottom: 8px; }
+
+/* Release notes (components/markdown.tsx) */
+.md { max-height: 60vh; overflow: auto; overflow-wrap: anywhere; line-height: 1.5; font-size: 0.92rem; }
+.md > :first-child { margin-top: 0; }
+.md .md-h { margin: 1.1em 0 0.4em; font-size: 1rem; }
+.md h3.md-h { font-size: 1.1rem; }
+.md h5.md-h, .md h6.md-h { font-size: 0.92rem; color: var(--muted); }
+.md p, .md ul, .md ol { margin: 0.4em 0; }
+.md ul, .md ol { padding-left: 1.3em; }
+.md li { margin: 0.15em 0; }
+.md code { background: var(--sunk); border-radius: 4px; padding: 0 4px; font-size: 0.88em; }
+.md blockquote { margin: 0.5em 0; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
+.md hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }

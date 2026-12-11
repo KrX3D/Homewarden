@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -705,9 +708,106 @@ func (s *Server) callComponent(w http.ResponseWriter, r *http.Request, capabilit
 	w.Write(raw)
 }
 
-// componentChangelog returns {text, url} for one component.
+// componentChangelog returns {text, url} for one component: from the integration's
+// changelog(), else from the component's meta.changelog link (release notes text when
+// it is a GitHub release page, the bare link otherwise).
 func (s *Server) componentChangelog(w http.ResponseWriter, r *http.Request) {
-	s.callComponent(w, r, "changelog", "changelog")
+	d, ok := s.loadDevice(w, r)
+	if !ok {
+		return
+	}
+	if in, ok := s.sw.Registry.Get(d.Kind); ok && in.Has("changelog") {
+		s.callComponent(w, r, "changelog", "changelog")
+		return
+	}
+	comps, err := s.Store.Components(r.Context(), d.ID)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	link := ""
+	for _, c := range comps {
+		if c.ID == r.URL.Query().Get("component") {
+			var m struct {
+				Changelog string `json:"changelog"`
+			}
+			_ = json.Unmarshal(c.Meta, &m)
+			link = m.Changelog
+		}
+	}
+	if link == "" {
+		fail(w, http.StatusBadRequest, "not_supported")
+		return
+	}
+	text := ""
+	if api := githubReleasesAPI(link); api != "" {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		text, err = githubReleaseNotes(ctx, api)
+		if err != nil {
+			text = "" // the link still works; the modal shows it
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"text": text, "url": link})
+}
+
+var githubReleaseRe = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/releases(?:/tag/([^/?#]+))?/?$`)
+
+// githubReleasesAPI maps a GitHub releases page (or one release) to its API URL.
+func githubReleasesAPI(link string) string {
+	m := githubReleaseRe.FindStringSubmatch(link)
+	if m == nil {
+		return ""
+	}
+	base := "https://api.github.com/repos/" + m[1] + "/" + m[2] + "/releases"
+	if m[3] != "" {
+		return base + "/tags/" + m[3]
+	}
+	return base + "?per_page=3"
+}
+
+// githubReleaseNotes formats one release or a list of releases as Markdown.
+func githubReleaseNotes(ctx context.Context, api string) (string, error) {
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, api, nil)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("github: HTTP %d", resp.StatusCode)
+	}
+	type release struct {
+		Name string `json:"name"`
+		Tag  string `json:"tag_name"`
+		Body string `json:"body"`
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return "", err
+	}
+	var list []release
+	if json.Unmarshal(raw, &list) != nil {
+		var one release
+		if err := json.Unmarshal(raw, &one); err != nil {
+			return "", err
+		}
+		list = []release{one}
+	}
+	parts := []string{}
+	for _, rel := range list {
+		title := rel.Name
+		if title == "" {
+			title = rel.Tag
+		}
+		parts = append(parts, "## "+title+"\n\n"+strings.TrimSpace(rel.Body))
+	}
+	text := strings.Join(parts, "\n\n")
+	if len(text) > 20000 {
+		text = text[:20000] + "\n…"
+	}
+	return text, nil
 }
 
 // componentChoices returns the versions a component can be switched to (rollback or

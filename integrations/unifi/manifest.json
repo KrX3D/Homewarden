@@ -1,6 +1,6 @@
 {
   "id": "unifi",
-  "version": "0.10.7",
+  "version": "0.11.0",
   "minCore": "0.1.0",
   "name": {
     "en": "UniFi Network",
@@ -19,7 +19,7 @@
     "ssh": false,
     "docker": false,
     "httpDevice": true,
-    "httpHosts": []
+    "httpHosts": ["community.svc.ui.com"]
   },
   "settings": [
     {
@@ -103,6 +103,24 @@
       "help": {
         "en": "Every phone, laptop and IoT device the controller knows. New ones appear in the inbox; ignore what you do not want to see.",
         "de": "Jedes Handy, jeder Laptop und jedes IoT-Gerät, das der Controller kennt. Neue erscheinen im Posteingang; ignoriere, was du nicht sehen willst."
+      }
+    },
+    {
+      "key": "releaseCheck",
+      "type": "select",
+      "default": "GA",
+      "options": [
+        { "value": "GA", "label": { "en": "Official releases (GA)", "de": "Offizielle Versionen (GA)" } },
+        { "value": "RC", "label": { "en": "Release candidates too (RC)", "de": "Auch Release Candidates (RC)" } },
+        { "value": "off", "label": { "en": "Off", "de": "Aus" } }
+      ],
+      "label": {
+        "en": "Network application releases",
+        "de": "Versionen der Network-Anwendung"
+      },
+      "help": {
+        "en": "Compares the Network application with Ubiquiti's release list (community.ui.com): GA = official releases, RC = release candidates too, off = only what the console itself reports. Firmware rows get a link to their release notes.",
+        "de": "Vergleicht die Network-Anwendung mit Ubiquitis Versionsliste (community.ui.com): GA = offizielle Versionen, RC = auch Release Candidates, off = nur was die Konsole selbst meldet. Firmware-Zeilen bekommen einen Link zu ihren Versionshinweisen."
       }
     }
   ],
