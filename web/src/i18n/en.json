@@ -1088,5 +1088,20 @@
  "github.intro": "Optional. Integrations look up release notes and latest versions on GitHub; without a token GitHub allows 60 requests an hour per IP, with one 5000. Only read requests to api.github.com use it. A fine-grained token with no extra permissions (public repositories, read only) is enough.",
  "github.none": "No token",
  "github.new": "New token",
- "github.saved": "Saved"
+ "github.saved": "Saved",
+ "hold.menu": "Hold…",
+ "hold.skip": "Skip this version",
+ "hold.snooze": "Snooze {n} days",
+ "hold.ignore": "Ignore",
+ "hold.clear": "Release hold",
+ "hold.ignored": "Ignored",
+ "hold.skipped": "Version skipped",
+ "hold.snoozedUntil": "Snoozed until {date}",
+ "hold.hint": "Not counted, no notifications, no automatic update. You can still update it by hand.",
+ "auto.minAge": "Minimum release age (days)",
+ "auto.minAgeHint": "Automatic updates wait until a version is this old (release date from the integration, else when Homewarden first saw it). 0 = no wait.",
+ "auto.skipMajor": "Leave major version jumps (1.x to 2.x) to a manual update",
+ "error.invalid_days": "The number of days must be between 1 and 365.",
+ "error.invalid_mode": "Unknown hold mode.",
+ "error.no_update": "This component has no update to skip."
 }

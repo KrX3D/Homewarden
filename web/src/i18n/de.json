@@ -1088,5 +1088,20 @@
  "github.intro": "Optional. Integrationen holen Versionshinweise und neueste Versionen von GitHub; ohne Token erlaubt GitHub 60 Anfragen pro Stunde und IP, mit Token 5000. Nur lesende Anfragen an api.github.com nutzen ihn. Ein Fine-grained-Token ohne zusätzliche Rechte (öffentliche Repositories, nur lesen) reicht.",
  "github.none": "Kein Token",
  "github.new": "Neuer Token",
- "github.saved": "Gespeichert"
+ "github.saved": "Gespeichert",
+ "hold.menu": "Zurückhalten…",
+ "hold.skip": "Diese Version überspringen",
+ "hold.snooze": "{n} Tage schlummern",
+ "hold.ignore": "Ignorieren",
+ "hold.clear": "Freigeben",
+ "hold.ignored": "Ignoriert",
+ "hold.skipped": "Version übersprungen",
+ "hold.snoozedUntil": "Schlummert bis {date}",
+ "hold.hint": "Wird nicht gezählt, keine Benachrichtigung, kein automatisches Update. Von Hand aktualisieren geht weiterhin.",
+ "auto.minAge": "Mindestalter einer Version (Tage)",
+ "auto.minAgeHint": "Automatische Updates warten, bis eine Version so alt ist (Veröffentlichung laut Integration, sonst seit Homewarden sie zuerst gesehen hat). 0 = nicht warten.",
+ "auto.skipMajor": "Sprünge der Hauptversion (1.x auf 2.x) nur von Hand aktualisieren",
+ "error.invalid_days": "Die Anzahl Tage muss zwischen 1 und 365 liegen.",
+ "error.invalid_mode": "Unbekannte Art des Zurückhaltens.",
+ "error.no_update": "Diese Komponente hat kein Update zum Überspringen."
 }

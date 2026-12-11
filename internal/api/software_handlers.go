@@ -60,6 +60,7 @@ func (s *Server) AttachSoftware(d SoftwareDeps) {
 	m.Handle("GET /api/devices/{id}/network", s.authed(auth.PermDevicesView, s.deviceNetwork))
 	m.Handle("POST /api/devices/{id}/scan", s.authed(auth.PermDevicesView, s.scanDevice))
 	m.Handle("POST /api/devices/{id}/update", s.authed(auth.PermUpdatesRun, s.updateDevice2))
+	m.Handle("PUT /api/devices/{id}/hold", s.authed(auth.PermUpdatesRun, s.putHold))
 	m.Handle("GET /api/updates", s.authed(auth.PermDevicesView, s.pendingUpdates))
 	m.Handle("GET /api/devices/{id}/metrics", s.authed(auth.PermDevicesView, s.deviceMetrics))
 	m.Handle("GET /api/devices/{id}/changelog", s.authed(auth.PermDevicesView, s.componentChangelog))
@@ -456,6 +457,69 @@ func (s *Server) deviceSoftware(w http.ResponseWriter, r *http.Request) {
 	hist, _ := s.Store.VersionHistory(r.Context(), d.ID, 50)
 	recent, _ := s.Store.Jobs(r.Context(), d.ID, 10)
 	writeJSON(w, http.StatusOK, map[string]any{"components": comps, "facts": facts, "history": hist, "jobs": recent})
+}
+
+// putHold ignores ("ignore"), skips the offered version ("skip"), snoozes ("snooze",
+// days) or releases ("clear") one component's update.
+func (s *Server) putHold(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.loadDevice(w, r)
+	if !ok {
+		return
+	}
+	var p struct {
+		Component string `json:"component"`
+		Mode      string `json:"mode"`
+		Days      int    `json:"days"`
+	}
+	if !readJSON(w, r, &p) {
+		return
+	}
+	if p.Component == "" {
+		fail(w, http.StatusBadRequest, "nothing_selected")
+		return
+	}
+	var h store.Hold
+	switch p.Mode {
+	case "clear":
+		if err := s.Store.ClearHold(r.Context(), d.ID, p.Component); err != nil {
+			internal(w, err)
+			return
+		}
+		s.sw.Software.Events.Publish("device.software", map[string]int64{"id": d.ID})
+		w.WriteHeader(http.StatusNoContent)
+		return
+	case "ignore":
+	case "skip":
+		comps, err := s.Store.Components(r.Context(), d.ID)
+		if err != nil {
+			internal(w, err)
+			return
+		}
+		for _, c := range comps {
+			if c.ID == p.Component {
+				h.Version = c.Available
+			}
+		}
+		if h.Version == "" {
+			fail(w, http.StatusBadRequest, "no_update")
+			return
+		}
+	case "snooze":
+		if p.Days < 1 || p.Days > 365 {
+			fail(w, http.StatusBadRequest, "invalid_days")
+			return
+		}
+		h.Until = time.Now().Add(time.Duration(p.Days) * 24 * time.Hour).Unix()
+	default:
+		fail(w, http.StatusBadRequest, "invalid_mode")
+		return
+	}
+	if err := s.Store.SetHold(r.Context(), d.ID, p.Component, h); err != nil {
+		internal(w, err)
+		return
+	}
+	s.sw.Software.Events.Publish("device.software", map[string]int64{"id": d.ID})
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) scanDevice(w http.ResponseWriter, r *http.Request) {
