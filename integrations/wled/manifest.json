@@ -1,0 +1,99 @@
+{
+  "id": "wled",
+  "version": "0.9.0",
+  "minCore": "0.1.0",
+  "name": {
+    "en": "WLED",
+    "de": "WLED"
+  },
+  "description": {
+    "en": "Beta. WLED LED controllers: firmware version, build and Wi-Fi signal from /json/info (no login), compared with the newest GitHub release of the build's repository. Notify only: WLED cannot download firmware itself, the .bin is uploaded in its web UI.",
+    "de": "Beta. WLED-LED-Controller: Firmware-Version, Build und WLAN-Signal aus /json/info (ohne Login), verglichen mit der neuesten GitHub-Version des Repositorys des Builds. Nur Hinweis: WLED lädt Firmware nicht selbst, die .bin wird in seiner Weboberfläche hochgeladen."
+  },
+  "howto": {
+    "en": "1. The address of the device is the WLED controller; nothing to set up on it.\n2. Own builds: set Release repository to the GitHub repository (owner/repo) your builds are released in. Without it the repository the firmware reports is used, else wled/WLED.\n3. Updates are shown with the release notes; install them in WLED: Config, Security & Updates, Manual OTA.",
+    "de": "1. Die Adresse des Geräts ist der WLED-Controller; dort ist nichts einzurichten.\n2. Eigene Builds: unter Release-Repository das GitHub-Repository (owner/repo) eintragen, in dem die Builds veröffentlicht werden. Ohne Eintrag wird das Repository genommen, das die Firmware meldet, sonst wled/WLED.\n3. Updates erscheinen mit Versionshinweisen; installiert werden sie in WLED: Config, Security & Updates, Manual OTA."
+  },
+  "connection": "http",
+  "permissions": {
+    "ssh": false,
+    "docker": false,
+    "httpDevice": true,
+    "httpHosts": [
+      "api.github.com"
+    ]
+  },
+  "settings": [
+    {
+      "key": "releaseRepo",
+      "type": "string",
+      "default": "",
+      "label": {
+        "en": "Release repository",
+        "de": "Release-Repository"
+      },
+      "help": {
+        "en": "GitHub owner/repo with the releases of your build. Empty = the repo the firmware reports, else wled/WLED.",
+        "de": "GitHub owner/repo mit den Versionen deines Builds. Leer = das Repository, das die Firmware meldet, sonst wled/WLED."
+      },
+      "placeholder": "wled/WLED"
+    },
+    {
+      "key": "prerelease",
+      "type": "bool",
+      "default": false,
+      "label": {
+        "en": "Include pre-releases",
+        "de": "Vorabversionen einbeziehen"
+      }
+    },
+    {
+      "key": "releaseCheck",
+      "type": "bool",
+      "default": true,
+      "label": {
+        "en": "Check for new releases",
+        "de": "Auf neue Versionen prüfen"
+      }
+    }
+  ],
+  "presence": {
+    "reach": {
+      "method": "ping"
+    },
+    "ready": {
+      "method": "tcp",
+      "port": 80
+    },
+    "settleSeconds": 30,
+    "intervalSeconds": 60
+  },
+  "capabilities": [
+    "detect"
+  ],
+  "entry": "main.js",
+  "files": [
+    "main.js"
+  ],
+  "icon": "icon.svg",
+  "ports": [
+    {
+      "target": "device",
+      "proto": "tcp",
+      "port": "80",
+      "note": {
+        "en": "WLED JSON API",
+        "de": "WLED-JSON-API"
+      }
+    },
+    {
+      "target": "internet",
+      "proto": "tcp",
+      "port": "443",
+      "note": {
+        "en": "api.github.com (newest release)",
+        "de": "api.github.com (neueste Version)"
+      }
+    }
+  ]
+}

@@ -1110,5 +1110,8 @@
  "upd.waiting": "Wartet auf das Gerät (ein Job pro Gerät gleichzeitig)…",
  "upd.starting": "Startet…",
  "upd.activityHint": "Alle laufenden Jobs mit Live-Log stehen auf der Seite Aktivität.",
- "upd.openActivity": "Aktivität öffnen"
+ "upd.openActivity": "Aktivität öffnen",
+ "factWarn.weak_wifi": "Schwaches WLAN-Signal (unter 30 %).",
+ "factWarn.ccu_restart_required": "Die CCU muss neu gestartet werden, um das Funkmodul wieder zu nutzen.",
+ "factWarn.ccu_not_connected": "Keine CCU ist mit dem Funkmodul verbunden."
 }

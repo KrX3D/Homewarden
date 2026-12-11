@@ -1110,5 +1110,8 @@
  "upd.waiting": "Waiting for the device (one job per device at a time)…",
  "upd.starting": "Starting…",
  "upd.activityHint": "Every running job with its live log is on the Activity page.",
- "upd.openActivity": "Open Activity"
+ "upd.openActivity": "Open Activity",
+ "factWarn.weak_wifi": "Weak Wi-Fi signal (below 30%).",
+ "factWarn.ccu_restart_required": "The CCU must be restarted to use the radio module again.",
+ "factWarn.ccu_not_connected": "No CCU is connected to the radio module."
 }

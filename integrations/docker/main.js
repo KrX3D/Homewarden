@@ -176,6 +176,15 @@ function isSelf(ctx, c) {
 
 function shortDigest(d) { return d ? d.replace('sha256:', '').slice(0, 12) : ''; }
 
+// Pure, tested: untagged images no container (running or stopped) uses. Exactly what
+// the cleanup (images/prune dangling) removes, so the row goes away after it; images
+// of stopped containers (e.g. the safety-net copy after an update) do not count.
+function unusedImages(ctx, input) {
+  var used = {};
+  (input.containers || []).forEach(function (c) { used[c.ImageID] = true; });
+  return { images: (input.images || []).filter(function (i) { return !used[i.Id] && !(i.Containers > 0); }) };
+}
+
 function detect(ctx) {
   var ver = dock(ctx, 'GET', '/version').json;
   var list = containers(ctx);
@@ -252,7 +261,8 @@ function detect(ctx) {
     comps.push(comp);
   });
 
-  var dangling = dock(ctx, 'GET', '/images/json?filters=' + encodeURIComponent('{"dangling":["true"]}')).json || [];
+  var dangling = unusedImages(ctx, { images: dock(ctx, 'GET', '/images/json?filters=' + encodeURIComponent('{"dangling":["true"]}')).json || [],
+    containers: list }).images;
   if (dangling.length) {
     var mb = Math.round(dangling.reduce(function (a, i) { return a + (i.Size || 0); }, 0) / 1048576);
     comps.push({ id: 'cleanup', name: 'Unused images', group: 'action', installed: dangling.length + ' images', available: mb + ' MB', updateAvailable: true, meta: { summary: mb + ' MB' } });
