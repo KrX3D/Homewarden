@@ -470,6 +470,12 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   wled/tasmota: pure helpers tested, field names taken from the real devices' JSON
   (curl), detect not yet run against them (VLAN 20 is not reachable from the test
   Docker host). `TestLiveDevices` (HW_LIVE, *_HOST env).
+- Tasmota 0.9.1: bitShake SMR builds (variant "bitShake") get a `bitshake` row (plugin,
+  notify only): installed = `window.SMR_VERSION` from the device page `/bitshake`
+  (`parseSmrPage`), available from smr-ota.bitshake.de/ota/prod/manifest.json
+  (`smrManifestVersion`; field names guessed, the manifest answers 403 outside the device's
+  update page). Tasmota and the add-on are updated together on the device; Upgrade 1 is
+  refused for bitShake builds.
 - Docker 1.4.0: floating tags (latest, stable) without a version label are named by the
   release tag with the same digest among the newest 8 release tags (`versionTag`,
   setting `resolveTags`; sorting in `sortVersionTags`, tested). Updates carry

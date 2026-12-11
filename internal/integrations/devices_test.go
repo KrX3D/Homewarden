@@ -81,3 +81,15 @@ func TestWindowsParseWuResult(t *testing.T) {
 		t.Fatalf("gone: %v", r)
 	}
 }
+
+func TestTasmotaBitshake(t *testing.T) {
+	if got := runPure(t, "tasmota", "parseSmrPage", `<script>window.SMR_VERSION = "1.5.5";</script>`); got["version"] != "1.5.5" {
+		t.Fatalf("parseSmrPage = %v", got)
+	}
+	if got := runPure(t, "tasmota", "parseSmrPage", "<html>plain tasmota</html>"); got["version"] != "" {
+		t.Fatalf("parseSmrPage without add-on = %v", got)
+	}
+	if got := runPure(t, "tasmota", "smrManifestVersion", map[string]any{"version": "v1.6.0", "tasmota": map[string]any{"version": "15.3.0"}}); got["version"] != "1.6.0" {
+		t.Fatalf("smrManifestVersion = %v", got)
+	}
+}
