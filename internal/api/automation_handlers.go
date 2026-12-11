@@ -118,6 +118,10 @@ func (s *Server) setPolicy(w http.ResponseWriter, r *http.Request) {
 	if in.Scope != "all" {
 		in.Scope = "security"
 	}
+	if in.MinAgeDays < 0 || in.MinAgeDays > 365 {
+		fail(w, http.StatusBadRequest, "invalid_days")
+		return
+	}
 	s.setConfigKey(w, r, d, "policy", in)
 }
 

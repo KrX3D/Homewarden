@@ -191,7 +191,8 @@ func (s *Service) onSoftware(ctx context.Context, deviceID int64) {
 	var fresh, freshSec []string
 	for _, c := range comps {
 		// Summary rows ("46 packages") would only repeat the individual updates.
-		if !c.UpdateAvailable || (c.Group == "os" && c.Available == "") {
+		// Held updates (ignored, skipped, snoozed) stay quiet.
+		if !c.UpdateAvailable || c.Held() || (c.Group == "os" && c.Available == "") {
 			continue
 		}
 		key := fmt.Sprintf("upd:%d:%s:%s", deviceID, c.ID, c.Available)

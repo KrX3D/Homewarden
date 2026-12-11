@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -126,7 +128,24 @@ func (s *Software) policyUpdate(ctx context.Context, run *Run, d store.Device, s
 	if err != nil {
 		return
 	}
-	ids := []string{}
+	ids, skipped := PolicySelect(comps, scope, DevicePolicy(d), time.Now())
+	for _, why := range skipped {
+		run.Log("Update policy: %s", why)
+	}
+	if len(ids) == 0 {
+		run.Log("Update policy (%s): nothing to update.", scope)
+		return
+	}
+	if j, err := s.EnqueueUpdate(ctx, d, "policy", ids, false); err == nil {
+		run.Log("Update policy (%s): started job %d.", scope, j.ID)
+	}
+}
+
+// PolicySelect picks the components an automatic update installs and explains
+// every update it holds back (ignored/snoozed, too new, major jump). Scope "all"
+// becomes "*" only when nothing was held back.
+func PolicySelect(comps []store.Component, scope string, p Policy, at time.Time) ([]string, []string) {
+	ids, skipped := []string{}, []string{}
 	for _, c := range comps {
 		// "os" rows summarise everything (selecting one upgrades all packages), so a
 		// security-only run must pick the individual packages instead.
@@ -136,18 +155,55 @@ func (s *Software) policyUpdate(ctx context.Context, run *Run, d store.Device, s
 		if scope == "security" && !c.Security {
 			continue
 		}
+		label := c.Name + " " + c.Available
+		if c.Held() {
+			skipped = append(skipped, label+": on hold")
+			continue
+		}
+		if p.MinAgeDays > 0 {
+			since := releasedAt(c)
+			if age := at.Sub(time.Unix(since, 0)); since > 0 && age < time.Duration(p.MinAgeDays)*24*time.Hour {
+				skipped = append(skipped, fmt.Sprintf("%s: available for %d of %d days", label, int(age.Hours()/24), p.MinAgeDays))
+				continue
+			}
+		}
+		if p.SkipMajor && MajorJump(c.Installed, c.Available) {
+			skipped = append(skipped, label+": major version jump, update it by hand")
+			continue
+		}
 		ids = append(ids, c.ID)
 	}
-	if len(ids) == 0 {
-		run.Log("Update policy (%s): nothing to update.", scope)
-		return
-	}
-	if scope == "all" {
+	if scope == "all" && len(ids) > 0 && len(skipped) == 0 {
 		ids = []string{"*"}
 	}
-	if j, err := s.EnqueueUpdate(ctx, d, "policy", ids, false); err == nil {
-		run.Log("Update policy (%s): started job %d.", scope, j.ID)
+	return ids, skipped
+}
+
+// releasedAt is the release time an integration reported (meta.releasedAt, unix
+// seconds), else when Homewarden first saw the version.
+func releasedAt(c store.Component) int64 {
+	var m struct {
+		ReleasedAt int64 `json:"releasedAt"`
 	}
+	_ = json.Unmarshal(c.Meta, &m)
+	if m.ReleasedAt > 0 {
+		return m.ReleasedAt
+	}
+	return c.AvailableSince
+}
+
+var majorRe = regexp.MustCompile(`\d+`)
+
+// MajorJump reports whether the first number of the version grows (1.9 -> 2.0,
+// v3.4.7 -> v4.0.0). Date-like majors (2026.11 -> 2026.12, 20251204) never count.
+func MajorJump(installed, available string) bool {
+	a, b := majorRe.FindString(installed), majorRe.FindString(available)
+	if a == "" || b == "" || len(a) >= 4 || len(b) >= 4 {
+		return false
+	}
+	x, _ := strconv.Atoi(a)
+	y, _ := strconv.Atoi(b)
+	return y > x
 }
 
 func (s *Software) scan(ctx context.Context, run *Run) (string, any, error) {
