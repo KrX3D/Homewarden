@@ -1,6 +1,6 @@
 {
   "id": "windows",
-  "version": "0.11.3",
+  "version": "0.11.4",
   "minCore": "0.1.0",
   "name": {
     "en": "Windows (agent)",

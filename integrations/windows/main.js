@@ -78,6 +78,34 @@ function detect(ctx) {
   return { facts: { os: info.os, version: info.version, build: info.build, computer: info.host, rebootRequired: !!info.reboot }, components: comps };
 }
 
+// Installs one update by its UpdateID (searching by id is fast) and prints
+// title=, kb=, result=, reboot= lines.
+var WU_ONE = "$ses = New-Object -ComObject Microsoft.Update.Session; " +
+  "$r = $ses.CreateUpdateSearcher().Search(\"UpdateID='$ID'\"); " +
+  "if ($r.Updates.Count -eq 0) { 'result=gone'; exit 0 }; $u = $r.Updates.Item(0); " +
+  "'title=' + $u.Title; 'kb=' + ($u.KBArticleIDs -join ','); " +
+  "if ($u.IsInstalled) { 'result=installed'; exit 0 }; " +
+  "if (-not $u.EulaAccepted) { $u.AcceptEula() }; $c = New-Object -ComObject Microsoft.Update.UpdateColl; [void]$c.Add($u); " +
+  "$d = $ses.CreateUpdateDownloader(); $d.Updates = $c; $dr = $d.Download(); 'download=' + $dr.ResultCode; " +
+  "$i = $ses.CreateUpdateInstaller(); $i.Updates = $c; $res = $i.Install(); " +
+  "'result=' + $res.ResultCode; 'reboot=' + $res.RebootRequired";
+
+var WU_CODES = { '0': 'not started', '1': 'in progress', '2': 'installed', '3': 'installed with errors', '4': 'failed', '5': 'aborted' };
+
+// Pure, tested: the WU_ONE output as {title, kb, ok, text, reboot}.
+function parseWuResult(ctx, input) {
+  var v = {};
+  String(input.out || '').split(/\r?\n/).forEach(function (l) {
+    var m = /^(\w+)=(.*)$/.exec(l.trim());
+    if (m) v[m[1]] = m[2].trim();
+  });
+  var res = v.result || '';
+  var text = res === 'gone' ? 'no longer offered (already installed or replaced)' : res === 'installed' ? 'already installed'
+    : WU_CODES[res] ? WU_CODES[res] : 'no result' + (v.download ? ' (download ' + (WU_CODES[v.download] || v.download) + ')' : '');
+  return { result: { title: v.title || '', kb: v.kb ? 'KB' + v.kb.split(',')[0] : '', ok: res === '2' || res === '3' || res === 'gone' || res === 'installed',
+    text: text, reboot: /true/i.test(v.reboot || '') } };
+}
+
 function update(ctx, ids) {
   var all = ids.indexOf('*') >= 0;
   var cur = all ? detect(ctx).components : [];
@@ -97,16 +125,19 @@ function update(ctx, ids) {
   });
   if (wu.length) {
     wu.forEach(function (id) { if (!/^[0-9a-fA-F-]{36}$/.test(id)) throw new Error('Unexpected update id ' + id); });
-    ctx.log('Windows Update: installing ' + wu.length + ' updates');
-    var out = ps(ctx, "$ids = @('" + wu.join("','") + "'); $ses = New-Object -ComObject Microsoft.Update.Session; " +
-      "$r = $ses.CreateUpdateSearcher().Search('IsInstalled=0'); $c = New-Object -ComObject Microsoft.Update.UpdateColl; " +
-      "$r.Updates | Where-Object { $ids -contains $_.Identity.UpdateID } | ForEach-Object { if (-not $_.EulaAccepted) { $_.AcceptEula() }; [void]$c.Add($_) }; " +
-      "if ($c.Count -eq 0) { 'nothing to install'; exit 0 }; " +
-      "$d = $ses.CreateUpdateDownloader(); $d.Updates = $c; [void]$d.Download(); " +
-      "$i = $ses.CreateUpdateInstaller(); $i.Updates = $c; $res = $i.Install(); " +
-      "\"result=$($res.ResultCode) reboot=$($res.RebootRequired)\"", 7200);
-    ctx.log(out.trim());
-    if (!/result=[23]/.test(out) && !/nothing to install/.test(out)) failed.push('Windows Update');
+    // One update per call: the job log shows each KB as it is downloaded and
+    // installed, and one failure does not hide the others' results.
+    ctx.log('Windows Update: ' + wu.length + ' updates, one after the other.');
+    var reboot = false;
+    wu.forEach(function (id, n) {
+      var out;
+      try { out = ps(ctx, WU_ONE.replace('$ID', id), 7200); } catch (e) { out = ''; ctx.log('[' + (n + 1) + '/' + wu.length + '] ' + id + ': ' + (e.message || e)); }
+      var r = parseWuResult(ctx, { out: out }).result;
+      ctx.log('[' + (n + 1) + '/' + wu.length + '] ' + (r.title || id) + ': ' + r.text + (r.reboot ? ' (restart needed)' : ''));
+      if (r.reboot) reboot = true;
+      if (!r.ok) failed.push(r.kb || r.title || id);
+    });
+    if (reboot) ctx.log('Windows Update: restart the PC to finish the installation.');
   }
   wg.forEach(function (id) {
     if (!/^[A-Za-z0-9._+-]+$/.test(id)) { failed.push(id); return; }
