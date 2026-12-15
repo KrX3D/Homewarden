@@ -170,10 +170,12 @@ func TestDockerUpdateRemovesPreviousImage(t *testing.T) {
 	}
 }
 
-// Build cache and volume rows: only unused entries count; volumes carry deletes-data.
+// Build cache and volume rows: only what /build/prune removes counts (not
+// in use, shared or frontend entries); volumes carry deletes-data.
 func TestDockerDiskUsage(t *testing.T) {
 	res := runPure(t, "docker", "diskUsage", map[string]any{"df": map[string]any{
-		"BuildCache": []any{map[string]any{"InUse": false, "Size": 5 << 20}, map[string]any{"InUse": true, "Size": 9 << 20}},
+		"BuildCache": []any{map[string]any{"InUse": false, "Size": 5 << 20}, map[string]any{"InUse": true, "Size": 9 << 20},
+			map[string]any{"Shared": true, "Type": "regular", "Size": 30 << 20}, map[string]any{"Type": "frontend", "Size": 4 << 20}},
 		"Volumes": []any{
 			map[string]any{"Name": "old-data", "UsageData": map[string]any{"RefCount": 0, "Size": 2 << 20}},
 			map[string]any{"Name": "appdata", "UsageData": map[string]any{"RefCount": 1, "Size": 7 << 20}},

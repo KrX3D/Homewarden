@@ -332,14 +332,15 @@ function systemDF(ctx) {
 
 function toMB(bytes) { return Math.round((bytes || 0) / 1048576); }
 
-// Pure, tested: the build-cache and unused-volume action rows. Build cache = entries
-// not in use (what POST /build/prune removes). Volumes = no container, running or
+// Pure, tested: the build-cache and unused-volume action rows. Build cache = what
+// POST /build/prune removes: not in use, not shared with an image (its layers stay on
+// disk anyway) and no BuildKit internals. Volumes = no container, running or
 // stopped, refers to them (RefCount 0); deleting one deletes its data, so the row
 // carries the deletes-data warning and is never picked by "update all" or auto rules.
 function diskUsage(ctx, input) {
   var df = input.df || {};
   var out = { components: [], unusedVolumes: 0, buildCacheMB: 0 };
-  var cache = (df.BuildCache || []).filter(function (b) { return !b.InUse; });
+  var cache = (df.BuildCache || []).filter(function (b) { return !b.InUse && !b.Shared && b.Type !== 'internal' && b.Type !== 'frontend'; });
   var cacheBytes = cache.reduce(function (a, b) { return a + (b.Size || 0); }, 0);
   out.buildCacheMB = toMB(cacheBytes);
   if (cache.length && cacheBytes > 0) {
