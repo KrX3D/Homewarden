@@ -1,6 +1,6 @@
 {
   "id": "unifi",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "minCore": "0.1.0",
   "name": {
     "en": "UniFi Network",
@@ -122,6 +122,11 @@
         "en": "Compares the Network application with Ubiquiti's release list (community.ui.com): GA = official releases, RC = release candidates too, off = only what the console itself reports. Firmware rows get a link to their release notes.",
         "de": "Vergleicht die Network-Anwendung mit Ubiquitis Versionsliste (community.ui.com): GA = offizielle Versionen, RC = auch Release Candidates, off = nur was die Konsole selbst meldet. Firmware-Zeilen bekommen einen Link zu ihren Versionshinweisen."
       }
+    },
+    {
+      "key": "staleClientDays", "type": "number", "default": 30,
+      "label": { "en": "Count clients not seen for (days)", "de": "Clients zählen, die nicht gesehen wurden seit (Tagen)" },
+      "help": { "en": "Read only: the scan reports how many known clients UniFi has not seen for this many days (facts staleClients / knownClients), so you can tidy up the client list in UniFi. 0 = off.", "de": "Nur lesend: Der Scan meldet, wie viele bekannte Clients UniFi so viele Tage nicht gesehen hat (Fakten staleClients / knownClients), damit du die Client-Liste in UniFi aufräumen kannst. 0 = aus." }
     }
   ],
   "presence": {

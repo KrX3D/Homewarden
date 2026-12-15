@@ -162,9 +162,35 @@ function detect(ctx) {
       if (wan && wan.status && wan.status !== 'ok') warnings.push('wan_down');
     }
   } catch (e) { ctx.log('WAN state: ' + (e.message || e)); }
+  // Known clients not seen for N days (read only; UniFi keeps every client it ever saw).
+  var staleDays = Number(setting(ctx, 'staleClientDays', 30));
+  if (staleDays > 0) {
+    try {
+      var st = staleClients(ctx, { users: call(ctx, 'GET', '/rest/user') || [], now: ctx.now(), days: staleDays });
+      facts.knownClients = st.total;
+      facts.staleClients = st.stale;
+      facts.staleClientDays = staleDays;
+      if (st.stale) ctx.log(st.stale + ' of ' + st.total + ' known clients not seen for ' + staleDays + ' days (' + st.named + ' of them named).');
+    } catch (e) { ctx.log('Known clients: ' + (e.message || e)); }
+  }
   if (warnings.length) facts.warnings = warnings;
   ctx.log('UniFi Network ' + (sys.version || '?') + ', ' + devs.length + ' devices, ' + comps.filter(function (c) { return c.updateAvailable; }).length + ' updates.');
   return { facts: facts, components: comps };
+}
+
+// Pure, tested: known clients (/rest/user) whose last_seen (unix seconds) is older than
+// `days`. Clients without last_seen are not counted as stale.
+function staleClients(ctx, input) {
+  var limit = (input.now || 0) - (input.days || 0) * 86400;
+  var out = { total: 0, stale: 0, named: 0 };
+  (input.users || []).forEach(function (u) {
+    out.total++;
+    if (u.last_seen && u.last_seen < limit) {
+      out.stale++;
+      if (u.name) out.named++;
+    }
+  });
+  return out;
 }
 
 // Network details for one client, shown in the Network card of the matching device.

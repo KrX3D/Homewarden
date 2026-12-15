@@ -208,6 +208,9 @@ decision is made or changed, update it in the same PR.
   null), so the changelog is a link. The app stays notify-only: UniFi OS refuses app
   updates with an API key (401), the local-login endpoint is undocumented, and major
   versions change the firewall model (ZBF), so the user updates it in UniFi OS.
+- UniFi 0.12.0: setting `staleClientDays` (default 30, 0 = off): each console scan reads
+  /rest/user and reports facts `knownClients`, `staleClients` (last_seen older than N days)
+  and `staleClientDays`. Read only, no warning (`staleClients` pure + tested).
 - UniFi `call()` turns connection errors into a hint that UniFi belongs on the console
   (users picked it on other devices to get network info).
 - Network scan renames known devices whose name looks generated (container id, IP)
