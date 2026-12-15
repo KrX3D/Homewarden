@@ -459,7 +459,7 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   image's current repo digest (`statusFixes`, pure + tested) and rewrites the file.
 - Device integrations 0.9.0 (beta), all over plain HTTP on port 80, no SSH:
   wled (/json/info; releases of setting `releaseRepo`, else the repo the firmware reports,
-  else wled/WLED; notify only, WLED cannot download firmware), tasmota (/cm Status 0,
+  else wled/WLED; 0.10.0 installs over OTA, see below), tasmota (/cm Status 0,
   optional password credential; `Upgrade 1` only when OtaUrl is an http(s) URL, a note
   in OtaUrl (the user's bitShake SML build) keeps it notify only), slzb (/ha_info;
   SLZB-OS from smlight.tech ota.php?type=ESP, reported only when newer: that list still
@@ -470,6 +470,12 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   wled/tasmota: pure helpers tested, field names taken from the real devices' JSON
   (curl), detect not yet run against them (VLAN 20 is not reachable from the test
   Docker host). `TestLiveDevices` (HW_LIVE, *_HOST env).
+- WLED 0.10.0: update = `WLED_<ver>_<release>.bin` from the GitHub release (`pickAsset`,
+  exact name only, release = /json/info `release`), uploaded by the core to `/update` field
+  `update` (`ctx.http.upload`), then /json/info polled up to 2 min for the new version.
+  No matching .bin = notify only with a note. Settings `ota` (default on), `busyCheck`
+  (playlist `pl` > -1 or light on with preset `ps` > 0). OTA lock must be off. Not yet
+  run against a real WLED.
 - Tasmota 0.9.1: bitShake SMR builds (variant "bitShake") get a `bitshake` row (plugin,
   notify only): installed = `window.SMR_VERSION` from the device page `/bitshake`
   (`parseSmrPage`), available from smr-ota.bitshake.de/ota/prod/manifest.json
@@ -581,7 +587,10 @@ backupBeforeUpdate = the core backs up inside update jobs}), `settings`, `log()`
 stdin})` -> `{stdout, stderr, code}`, `http.request({method, url, headers, body,
 timeout, insecure, noRedirect})` -> `{status, headers, body, json}`, `docker.request(method, path,
 body)`, `net.tcp(host, port, timeoutSec)` -> `{ok, ms, error, dns}` (connect only, manifest
-permission `tcpProbe`). Permissions in the manifest gate ssh/docker/http; HTTP only to the device host
+permission `tcpProbe`), `http.upload({from: {url, headers, maxBytes}, url, field, filename,
+headers, timeout, insecure})` -> `{status, body, size, error?}` (the core downloads the file,
+max 16 MB default / 64 MB, and POSTs it as multipart; both hosts must be allowed; a
+connection closed by a rebooting device returns status 0 with `error`). Permissions in the manifest gate ssh/docker/http; HTTP only to the device host
 (`httpDevice`) or `httpHosts` (`*.suffix` allowed), redirects included.
 `sudo: true` PREFIXES `sudo -n` (no `sh -c`), so a sudoers rule limited to the package
 manager works; pass env vars in front of the command (sudoers needs `SETENV`).

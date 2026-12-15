@@ -253,6 +253,7 @@ func (c *call) ctxObject() *goja.Object {
 
 	httpObj := vm.NewObject()
 	httpObj.Set("request", c.httpRequest)
+	httpObj.Set("upload", c.httpUpload)
 	o.Set("http", httpObj)
 
 	dockerObj := vm.NewObject()

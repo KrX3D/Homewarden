@@ -2,8 +2,11 @@
 //
 // Reads /json/info (no login) and compares the firmware with the newest GitHub release
 // of the build's repository (setting releaseRepo, else the repo the firmware reports,
-// else wled/WLED). Notify only: WLED takes firmware only as an uploaded file
-// (/update), it cannot download a release itself.
+// else wled/WLED). Update: the core downloads the release's .bin for this build
+// (WLED_<version>_<release>.bin, release = /json/info "release", e.g. ESP32) and uploads
+// it to the device's /update form (ctx.http.upload); WLED then reboots. Builds whose
+// .bin is not in the release (custom builds, older firmware without "release") stay
+// notify only. Optional busy check: playlist running or preset active.
 
 function setting(ctx, key, def) {
   var v = ctx.settings[key];
@@ -33,6 +36,17 @@ function latest(ctx, repo) {
   return r.json.length !== undefined ? r.json[0] : r.json;
 }
 
+// Pure, tested: the release asset for this build. Exact name WLED_<ver>_<release>.bin
+// (case-insensitive, leading v dropped); no guessing between similar builds.
+function pickAsset(ctx, input) {
+  var rel = String(input.release || '').trim();
+  var ver = String(input.version || '').replace(/^v/, '');
+  if (!rel || !ver) return { asset: null };
+  var want = ('WLED_' + ver + '_' + rel + '.bin').toLowerCase();
+  var a = (input.assets || []).filter(function (x) { return String(x.name || '').toLowerCase() === want; })[0];
+  return { asset: a ? { name: a.name, url: a.browser_download_url, size: a.size || 0 } : null };
+}
+
 function detect(ctx) {
   var i = info(ctx);
   var repo = releaseRepo(ctx, { setting: setting(ctx, 'releaseRepo', ''), repo: i.repo }).repo;
@@ -48,6 +62,14 @@ function detect(ctx) {
         comp.available = v;
         comp.updateAvailable = true;
         comp.meta.releasedAt = Math.floor(Date.parse(rel.published_at || '') / 1000) || undefined;
+        var a = pickAsset(ctx, { release: i.release, version: v, assets: rel.assets }).asset;
+        if (a && setting(ctx, 'ota', true)) {
+          comp.updatable = true;
+          comp.meta.note = 'Installs ' + a.name + ' over OTA; the device reboots.';
+        } else if (!a) {
+          comp.meta.note = 'No ' + (i.release ? 'WLED_' + v + '_' + i.release + '.bin' : 'matching .bin (the firmware does not report its build)') +
+            ' in the release: update by hand in WLED, Config, Security & Updates, Manual OTA.';
+        }
       }
     } catch (e) { ctx.log('Release check: ' + (e.message || e)); }
   }
@@ -58,4 +80,42 @@ function detect(ctx) {
   if (warnings.length) facts.warnings = warnings;
   ctx.log('WLED ' + i.ver + ' (' + (i.release || '?') + '), releases from ' + repo + '.');
   return { facts: facts, components: [comp] };
+}
+
+function update(ctx, ids) {
+  if (ids.indexOf('*') < 0 && ids.indexOf('firmware') < 0) return { updated: 0 };
+  if (!setting(ctx, 'ota', true)) throw new Error('OTA updates are off in the WLED settings.');
+  var i = info(ctx);
+  var repo = releaseRepo(ctx, { setting: setting(ctx, 'releaseRepo', ''), repo: i.repo }).repo;
+  var rel = latest(ctx, repo);
+  var v = String(rel.tag_name || '').replace(/^v/, '');
+  if (!v || ctx.util.compareVersions(v, i.ver) <= 0) { ctx.log('WLED ' + i.ver + ' is current.'); return { updated: 0 }; }
+  var a = pickAsset(ctx, { release: i.release, version: v, assets: rel.assets }).asset;
+  if (!a) throw new Error('No WLED_' + v + '_' + (i.release || '?') + '.bin in ' + repo + ' ' + rel.tag_name + '; update by hand.');
+  ctx.log('Uploading ' + a.name + ' (' + Math.round(a.size / 1024) + ' KB) to ' + ctx.device.host + '.');
+  var r = ctx.http.upload({ from: { url: a.url, headers: { Accept: 'application/octet-stream' }, maxBytes: 8388608 },
+    url: 'http://' + ctx.device.host + '/update', field: 'update', filename: a.name, timeout: 300 });
+  if (r.status >= 400 || /fail/i.test(r.body || '')) {
+    throw new Error('WLED refused the firmware (HTTP ' + r.status + '): ' + String(r.body || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) +
+      '. If OTA lock is on, turn it off in Config, Security & Updates.');
+  }
+  ctx.log('Upload done' + (r.error ? ' (connection closed by the reboot)' : '') + '; waiting for WLED to come back.');
+  for (var n = 0; n < 24; n++) {
+    ctx.sleep(5000);
+    try {
+      var now = info(ctx);
+      if (ctx.util.compareVersions(now.ver, v) >= 0) { ctx.log('WLED runs ' + now.ver + '.'); return { updated: 1 }; }
+    } catch (e) {}
+  }
+  throw new Error('WLED did not come back with ' + v + ' within 2 minutes.');
+}
+
+// busy(ctx): setting busyCheck. A running playlist, or (light on) an active preset.
+function busy(ctx) {
+  if (!setting(ctx, 'busyCheck', false)) return { busy: false, reason: '' };
+  var r = ctx.http.request({ method: 'GET', url: 'http://' + ctx.device.host + '/json/state', timeout: 15 });
+  var st = r.json || {};
+  if (st.pl !== undefined && st.pl > -1) return { busy: true, reason: 'playlist ' + st.pl + ' is running' };
+  if (st.on && st.ps !== undefined && st.ps > 0) return { busy: true, reason: 'preset ' + st.ps + ' is active' };
+  return { busy: false, reason: '' };
 }
