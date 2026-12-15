@@ -35,7 +35,7 @@ function dd(ctx, method, path, body) {
   return r.json;
 }
 
-function newer(ctx, a, b) { return a && b && ctx.util.compareVersions(a, b) > 0; }
+function newer(ctx, a, b) { return !!(a && b) && ctx.util.compareVersions(a, b) > 0; }
 
 function detect(ctx) {
   var overview = dd(ctx, 'GET', '/api/hosts') || { hosts: [], programs: [] };

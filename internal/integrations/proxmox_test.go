@@ -253,7 +253,7 @@ func TestDeployDeckDetect(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/api/hosts":
-			w.Write([]byte(`{"hosts":["PC1","LAPTOP"],"programs":[{"program":"7-Zip","script":"7ZipUpdate.ps1","localVersion":"24.08","onlineVersion":"24.09","installed":{"PC1":"24.08","LAPTOP":"23.01"},"installScriptId":9}]}`))
+			w.Write([]byte(`{"hosts":["PC1","LAPTOP"],"programs":[{"program":"7-Zip","script":"7ZipUpdate.ps1","localVersion":"24.08","onlineVersion":"24.09","installed":{"PC1":"24.08","LAPTOP":"23.01"},"installScriptId":9},{"program":"Local tool","script":"Tool.ps1","localVersion":"1.0","onlineVersion":"","installed":{}}]}`))
 		case "/api/scripts":
 			w.Write([]byte(`[{"id":3,"relPath":"7ZipUpdate.ps1","programName":"7-Zip","localVersion":"24.08","onlineVersion":"24.09"}]`))
 		default:
@@ -282,7 +282,7 @@ func TestDeployDeckDetect(t *testing.T) {
 		Components []map[string]any `json:"components"`
 	}
 	json.Unmarshal(out, &res)
-	if len(res.Components) != 2 || res.Components[0]["id"] != "prog:3" || res.Components[1]["id"] != "pc:LAPTOP:9" {
+	if len(res.Components) != 3 || res.Components[0]["id"] != "prog:3" || res.Components[1]["id"] != "pc:LAPTOP:9" || res.Components[2]["updateAvailable"] != false {
 		t.Fatalf("want share update + LAPTOP behind, got %v", res.Components)
 	}
 }

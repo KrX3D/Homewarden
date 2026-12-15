@@ -51,3 +51,45 @@ func TestCombineAcrossIntegrations(t *testing.T) {
 		st.Close()
 	}
 }
+
+// A UniFi client still in the inbox whose container was added from the Docker host
+// already: same address, and its MAC is the one Docker derived from that address before
+// the container was recreated (02:42 + IP). The inbox copy goes, the added container
+// keeps its name and gets the network details. A client with a foreign MAC at the same
+// address (another machine that had the IP) stays.
+func TestCombineClientWithAddedContainer(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	udm, _ := st.CreateDevice(ctx, store.Device{Name: "UDM SE", Kind: "unifi"})
+	dh, _ := st.CreateDevice(ctx, store.Device{Name: "KrX-NaS Docker", Kind: "docker"})
+	u, d := udm.ID, dh.ID
+	gitea, _ := st.CreateDevice(ctx, store.Device{Name: "Gitea", Host: "192.168.90.70", MAC: "e2:4c:12:1d:be:3a",
+		ParentID: &d, Status: store.StatusActive, Source: "docker:" + itoa(d), ExternalID: "Gitea"})
+	client, _ := st.CreateDevice(ctx, store.Device{Name: "Unraid - Gitea", Host: "192.168.90.70", MAC: "02:42:c0:a8:5a:46",
+		ParentID: &u, Status: store.StatusDiscovered, Source: "unifi:" + itoa(u), ExternalID: "client:02:42:c0:a8:5a:46"})
+	sw := &Software{St: st, Events: events.New()}
+	f := discovered{ExternalID: "client:02:42:c0:a8:5a:46", MAC: "02:42:c0:a8:5a:46", Host: "192.168.90.70", Network: json.RawMessage(`{"via":"wired"}`)}
+	if got := sw.combine(ctx, client, udm, "unifi:"+itoa(u), f); got.ID != gitea.ID {
+		t.Fatalf("kept %d, want the container %d", got.ID, gitea.ID)
+	}
+	if _, err := st.Device(ctx, client.ID); err == nil {
+		t.Fatal("inbox copy still there")
+	}
+	if g, _ := st.Device(ctx, gitea.ID); g.Name != "Gitea" {
+		t.Fatalf("name changed to %q", g.Name)
+	}
+	if ni, _ := st.NetworkInfoFor(ctx, gitea.ID); len(ni) == 0 {
+		t.Fatal("network details not moved to the container")
+	}
+
+	other, _ := st.CreateDevice(ctx, store.Device{Name: "Laptop", Host: "192.168.90.70", MAC: "aa:bb:cc:dd:ee:ff",
+		ParentID: &u, Status: store.StatusDiscovered, Source: "unifi:" + itoa(u), ExternalID: "client:aa:bb:cc:dd:ee:ff"})
+	f = discovered{ExternalID: "client:aa:bb:cc:dd:ee:ff", MAC: "aa:bb:cc:dd:ee:ff", Host: "192.168.90.70", Network: json.RawMessage(`{"via":"wifi"}`)}
+	if got := sw.combine(ctx, other, udm, "unifi:"+itoa(u), f); got.ID != other.ID {
+		t.Fatalf("foreign MAC merged into %d", got.ID)
+	}
+}

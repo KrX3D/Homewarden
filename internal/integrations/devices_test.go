@@ -193,3 +193,16 @@ func TestWLEDPickAsset(t *testing.T) {
 		}
 	}
 }
+
+func TestDockerCIJob(t *testing.T) {
+	for name, want := range map[string]bool{
+		"/GITEA-ACTIONS-TASK-2466-WORKFLOW-Build-Docker-image-JOB-web-0247f7": true,
+		"FORGEJO-ACTIONS-TASK-12-WORKFLOW-ci-JOB-test":                        true,
+		"gitea":                         false,
+		"/my-gitea-actions-task-runner": false,
+	} {
+		if got := runPure(t, "docker", "ciJob", name)["ci"]; got != want {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}

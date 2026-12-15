@@ -1,6 +1,6 @@
 {
   "id": "deploydeck",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "minCore": "0.1.0",
   "name": {
     "en": "DeployDeck (Windows programs)",

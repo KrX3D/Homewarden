@@ -1,6 +1,6 @@
 {
   "id": "gitea",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "minCore": "0.1.0",
   "name": {
     "en": "Gitea / Forgejo (pull requests)",
@@ -11,8 +11,8 @@
     "de": "Beta. Offene Pull Requests (Renovate, Dependabot, eigene) in allen Repositories, die der Token lesen darf, optional auch GitHub-Repositories. Erscheinen in der Übersicht unter Wartet auf dich. Gitea-Version gegen neueste Version (nur Hinweis)."
   },
   "howto": {
-    "en": "1. The address of this device is the Gitea host (e.g. 192.168.90.70), port 3000.\n2. In Gitea: Settings, Applications, Generate token with read:repository and read:issue (read:user is not needed).\n3. In Homewarden add an API token credential with that token and pick it under Access token in the integration setup (Integrations, Set up).\n4. Optional: GitHub repositories as owner/repo, comma-separated. Public ones need no token; for private ones add a GitHub token (read-only, pull requests).",
-    "de": "1. Die Adresse dieses Geräts ist der Gitea-Host (z. B. 192.168.90.70), Port 3000.\n2. In Gitea: Einstellungen, Anwendungen, Token erzeugen mit read:repository und read:issue.\n3. In Homewarden Zugangsdaten vom Typ API-Token mit diesem Token anlegen und in der Integrations-Einrichtung (Integrationen, Einrichten) unter Zugriffstoken auswählen.\n4. Optional: GitHub-Repositories als owner/repo, mit Komma getrennt. Öffentliche brauchen keinen Token; für private einen GitHub-Token (nur lesen, Pull Requests) hinterlegen."
+    "en": "1. The address of this device is the Gitea host (e.g. 192.168.90.70), port 3000.\n2. In Gitea: Settings, Applications, Generate token with read:repository, read:issue and read:user (Actions runs). Runners registered for the whole instance are only listed with read:admin (token of an admin user).\n3. In Homewarden add an API token credential with that token and pick it under Access token in the integration setup (Integrations, Set up).\n4. Optional: GitHub repositories as owner/repo, comma-separated. Public ones need no token; for private ones add a GitHub token (read-only, pull requests).",
+    "de": "1. Die Adresse dieses Geräts ist der Gitea-Host (z. B. 192.168.90.70), Port 3000.\n2. In Gitea: Einstellungen, Anwendungen, Token erzeugen mit read:repository, read:issue und read:user (Actions-Läufe). Runner für die ganze Instanz werden nur mit read:admin gelistet (Token eines Admin-Benutzers).\n3. In Homewarden Zugangsdaten vom Typ API-Token mit diesem Token anlegen und in der Integrations-Einrichtung (Integrationen, Einrichten) unter Zugriffstoken auswählen.\n4. Optional: GitHub-Repositories als owner/repo, mit Komma getrennt. Öffentliche brauchen keinen Token; für private einen GitHub-Token (nur lesen, Pull Requests) hinterlegen."
   },
   "connection": "http",
   "permissions": {
@@ -36,8 +36,8 @@
         "de": "Zugriffstoken"
       },
       "help": {
-        "en": "Gitea token with read:repository and read:issue.",
-        "de": "Gitea-Token mit read:repository und read:issue."
+        "en": "Gitea token with read:repository, read:issue and read:user (read:admin for instance runners).",
+        "de": "Gitea-Token mit read:repository, read:issue und read:user (read:admin für Runner der Instanz)."
       }
     },
     {

@@ -200,6 +200,13 @@ function containers(ctx) {
   return dock(ctx, 'GET', '/containers/json?all=1').json || [];
 }
 
+// Pure, tested: containers a CI runner starts for one job (Gitea/Forgejo act_runner
+// names them <PREFIX>-ACTIONS-TASK-<n>-...). They are gone after the run: not listed as
+// components or devices, but still count as image users for the cleanup.
+function ciJob(ctx, name) {
+  return { ci: /^\/?(GITEA|FORGEJO)-ACTIONS-TASK-\d+/i.test(String(name || '')) };
+}
+
 function isSelf(ctx, c) {
   var h = (ctx.self && ctx.self.hostname) || '';
   return h.length >= 12 && c.Id.indexOf(h) === 0;
@@ -227,6 +234,7 @@ function detect(ctx) {
 
   list.forEach(function (c) {
     var name = (c.Names[0] || c.Id).replace(/^\//, '');
+    if (ciJob(ctx, name).ci) return;
     var imageRef = c.Image;
     if (imageRef.indexOf('sha256:') === 0) {
       imageRef = dock(ctx, 'GET', '/containers/' + c.Id + '/json').json.Config.Image;
@@ -377,7 +385,7 @@ function lanNetworks(ctx) {
 // entry combines with the same container seen by UniFi or a network scan.
 function discover(ctx) {
   var lan = lanNetworks(ctx);
-  return containers(ctx).map(function (c) {
+  return containers(ctx).filter(function (c) { return !ciJob(ctx, c.Names[0] || '').ci; }).map(function (c) {
     var name = (c.Names[0] || c.Id).replace(/^\//, '');
     var out = { externalId: name, name: name, host: '', kind: 'generic', state: c.State === 'running' ? 'running' : 'stopped' };
     var nets = (c.NetworkSettings && c.NetworkSettings.Networks) || {};
