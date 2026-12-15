@@ -208,6 +208,9 @@ decision is made or changed, update it in the same PR.
   null), so the changelog is a link. The app stays notify-only: UniFi OS refuses app
   updates with an API key (401), the local-login endpoint is undocumented, and major
   versions change the firewall model (ZBF), so the user updates it in UniFi OS.
+- UniFi 0.12.0: setting `staleClientDays` (default 30, 0 = off): each console scan reads
+  /rest/user and reports facts `knownClients`, `staleClients` (last_seen older than N days)
+  and `staleClientDays`. Read only, no warning (`staleClients` pure + tested).
 - UniFi `call()` turns connection errors into a hint that UniFi belongs on the console
   (users picked it on other devices to get network info).
 - Network scan renames known devices whose name looks generated (container id, IP)
@@ -285,6 +288,12 @@ decision is made or changed, update it in the same PR.
   `facts.pullRequests` (Gitea issues search + optional GitHub repos). New integrations
   adguard, nginx-proxy-manager and gitea are 0.9.0 beta, tested on fakes only;
   `releaseCheck` turns off the GitHub release lookup.
+- Gitea 0.10.0 (setting `actionsCheck`, default on, not for Forgejo): runners from
+  `/admin/actions/runners` (admin token) else `/user/actions/runners` (Gitea 1.24+), runs from
+  `/admin|user/actions/runs?limit=50` (1.25+). `failedRuns`: newest completed run per repo +
+  workflow file + branch, PR events skipped. Warnings `gitea_actions_failed`,
+  `gitea_runner_offline` (names in warningDetails). Missing endpoints only set
+  facts.runnersApi/runsApi. Endpoints from Gitea's swagger (1.24/1.25); tested on a fake.
 - NPM upstream check (0.10.0, setting `upstreamCheck`, default on): each enabled proxy
   host's forward_host:forward_port gets a TCP connect from Homewarden (`ctx.net.tcp`, one
   probe per target). Refused/timeout = `npm_upstream_down` with names in
@@ -352,6 +361,8 @@ decision is made or changed, update it in the same PR.
 
 ## Layout
 
+- `docs/setup-guide.md` - first start and the off-NAS watcher (heartbeat, agent watch); the
+  README links to it. Keep it in step with the Watching Homewarden card.
 - `cmd/homewarden/` - entry point: opens vault + DB, logs the setup token, serves HTTP
 - `internal/store/` - SQLite (modernc, pure Go), migrations in `migrations.go`
   (append only; `PRAGMA user_version` counts them), one connection
@@ -427,6 +438,11 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   `UpdateID='<guid>'`), logging `[n/N] <title>: installed|failed|... (restart needed)`;
   `parseWuResult` is pure + tested; the script itself not yet run on a real PC. The core
   update log lists component names and versions (`UpdateList`), not ids.
+- Windows 0.12.0: `busy` capability, setting `busyUser` off (default) | active | loggedIn,
+  read with `quser` (`parseQuser`, pure + tested, English/German columns, idle formats
+  ".", "5", "1:05", "2+03:10"); active = an Active session idle less than `idleMinutes` (15).
+  Setting `rebootAction` adds action row `reboot` while facts.rebootRequired; update() runs
+  it last as `shutdown.exe /r /t 60` so the agent can report back. Not yet run on a real PC.
 - Agent on Windows strips PSModulePath before starting powershell.exe (PS 7's path breaks
   5.1 built-in modules).
 - Unraid: SSH as root; plugins via `/usr/local/sbin/plugin check|update <file>.plg`;
@@ -513,6 +529,13 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   release tag with the same digest among the newest 8 release tags (`versionTag`,
   setting `resolveTags`; sorting in `sortVersionTags`, tested). Updates carry
   `meta.releasedAt` (image config `created`) for the minimum release age.
+- Docker 1.5.0: action rows `buildcache` (unused build cache from `/system/df`, `POST
+  /build/prune`) and `volumes` (RefCount 0, deleted one by one with `DELETE /volumes/<name>`
+  after re-listing; 409 = kept). The volumes row has warning `deletes-data`: UpdateModal then
+  needs an extra "I understand" tick; setting `volumeCleanup` hides it. Action rows are never
+  in "update all" or auto rules. Up to three registry logins (`registryHost[2|3]` +
+  `registryLogin[2|3]`). Tags come from every `/tags/list` page (Link header, max 20 pages,
+  `allTags`, cached per scan). Pure helpers `diskUsage`, `nextTagsPath` are tested.
 - Setting `github` {credentialId} (Integrations page, GitHub token card; `GET/PUT
   /api/settings/github`): `http.request` GET/HEAD to api.github.com without their own
   Authorization get `Bearer <token>` (60 -> 5000 requests/h). Counts in the
