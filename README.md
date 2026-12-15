@@ -63,6 +63,21 @@ optional and only needed to see and update containers on that host.
 Homewarden is meant for the local network only. Put it behind your reverse proxy, but
 do not expose it to the internet.
 
+### Watching Homewarden from outside
+
+Homewarden cannot report its own outage. Set up at least one of these (details in
+[docs/setup-guide.md](docs/setup-guide.md#4-off-nas-watcher)):
+
+- **Heartbeat**: Settings, Notifications, Watching Homewarden: Homewarden calls a
+  healthchecks.io or Uptime Kuma push URL every few minutes; that service alerts when
+  the calls stop.
+- **Agent watch** (`watch.agents`): install the agent on another always-on device, e.g.
+  a Raspberry Pi, and tick it under "Agents watch Homewarden" with a channel that does
+  not run on the NAS. The agent alerts by itself when Homewarden is unreachable and can
+  also test the NAS (`host:port`) to tell a container problem from a dead server.
+
+The full first-start walkthrough is in the [setup guide](docs/setup-guide.md).
+
 ## Network and firewall
 
 Homewarden connects **out** to your devices. Only the web port has to be reachable

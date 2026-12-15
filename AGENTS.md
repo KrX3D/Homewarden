@@ -352,6 +352,8 @@ decision is made or changed, update it in the same PR.
 
 ## Layout
 
+- `docs/setup-guide.md` - first start and the off-NAS watcher (heartbeat, agent watch); the
+  README links to it. Keep it in step with the Watching Homewarden card.
 - `cmd/homewarden/` - entry point: opens vault + DB, logs the setup token, serves HTTP
 - `internal/store/` - SQLite (modernc, pure Go), migrations in `migrations.go`
   (append only; `PRAGMA user_version` counts them), one connection
