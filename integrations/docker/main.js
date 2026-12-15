@@ -120,6 +120,38 @@ function isVersionTag(t) {
 // (latest -> 1.4.2), checking the newest few release tags. Pure helper for sorting
 // is sortVersionTags; the lookups are cached per image name within one scan.
 var tagLists = {};
+
+// Pure, tested: the next page of /tags/list from a Link header
+// ('</v2/library/nginx/tags/list?last=x&n=1000>; rel="next"'), as a path below the
+// repository ('/tags/list?last=x&n=1000'); '' when there is none.
+function nextTagsPath(ctx, input) {
+  var m = /<([^>]+)>\s*;\s*rel="?next"?/.exec((input && input.link) || '');
+  if (!m) return { path: '' };
+  var i = m[1].indexOf('/tags/list');
+  return { path: i >= 0 ? m[1].slice(i) : '' };
+}
+
+// All tags of a repository: registries return at most n per page (Docker Hub 100, GHCR
+// 1000) and link the next one. Cached per repository within one scan.
+var allTagsCache = {};
+function allTags(ctx, ref) {
+  var key = ref.registry + '/' + ref.repo;
+  if (allTagsCache[key]) return allTagsCache[key];
+  var tags = [], path = '/tags/list?n=1000', seen = {};
+  for (var page = 0; path && page < 20 && !seen[path]; page++) {
+    seen[path] = true;
+    var r = reg(ctx, ref, 'GET', path, 'application/json');
+    if (r.status !== 200) {
+      if (page === 0) throw new Error(ref.registry + ' tags: HTTP ' + r.status);
+      break;
+    }
+    tags = tags.concat((r.json && r.json.tags) || []);
+    path = nextTagsPath(ctx, { link: r.headers['link'] || '' }).path;
+  }
+  allTagsCache[key] = tags;
+  return tags;
+}
+
 function sortVersionTags(ctx, input) {
   var tags = (input.tags || []).filter(isVersionTag);
   tags.sort(function (a, b) { return ctx.util.compareVersions(b, a); });
@@ -130,8 +162,7 @@ function versionTag(ctx, ref, digest) {
   try {
     var key = ref.registry + '/' + ref.repo;
     if (!tagLists[key]) {
-      var r = reg(ctx, ref, 'GET', '/tags/list?n=1000', 'application/json');
-      tagLists[key] = { tags: sortVersionTags(ctx, { tags: (r.json && r.json.tags) || [] }).tags, digests: {} };
+      tagLists[key] = { tags: sortVersionTags(ctx, { tags: allTags(ctx, ref) }).tags, digests: {} };
     }
     var tl = tagLists[key];
     for (var i = 0; i < tl.tags.length; i++) {
@@ -153,10 +184,10 @@ var SEMVER = /^(v?)(\d+)(\.\d+){1,3}$/;
 function newerTag(ctx, ref) {
   var m = SEMVER.exec(ref.tag);
   if (!m) return '';
-  var r = reg(ctx, ref, 'GET', '/tags/list?n=1000', 'application/json');
-  if (r.status !== 200 || !r.json || !r.json.tags) return '';
+  var tags;
+  try { tags = allTags(ctx, ref); } catch (e) { return ''; }
   var best = ref.tag;
-  r.json.tags.forEach(function (t) {
+  tags.forEach(function (t) {
     var n = SEMVER.exec(t);
     if (!n || n[1] !== m[1] || n[2] !== m[2]) return; // same "v" style, same major
     if (t.split('.').length !== ref.tag.split('.').length) return;
@@ -268,12 +299,68 @@ function detect(ctx) {
     comps.push({ id: 'cleanup', name: 'Unused images', group: 'action', installed: dangling.length + ' images', available: mb + ' MB', updateAvailable: true, meta: { summary: mb + ' MB' } });
   }
 
+  var space = diskUsage(ctx, { df: systemDF(ctx), volumes: setting(ctx, 'volumeCleanup', true) });
+  comps = comps.concat(space.components);
+
   ctx.log(list.length + ' containers, ' + updates + ' with a newer image.');
   return {
     facts: { docker: ver.Version, api: ver.ApiVersion, os: ver.Os + '/' + ver.Arch, containers: list.length,
-      running: list.filter(function (c) { return c.State === 'running'; }).length, unusedImages: dangling.length },
+      running: list.filter(function (c) { return c.State === 'running'; }).length, unusedImages: dangling.length,
+      unusedVolumes: space.unusedVolumes, buildCacheMB: space.buildCacheMB },
     components: comps
   };
+}
+
+// Build cache and volumes from /system/df (engines before API 1.42 ignore the type
+// filter and answer with everything). Errors only cost the two rows.
+function systemDF(ctx) {
+  var r = ctx.docker.request('GET', '/system/df?type=build-cache&type=volume');
+  if (r.status !== 200 || !r.json) {
+    ctx.log('disk usage: HTTP ' + r.status);
+    return {};
+  }
+  return r.json;
+}
+
+function toMB(bytes) { return Math.round((bytes || 0) / 1048576); }
+
+// Pure, tested: the build-cache and unused-volume action rows. Build cache = entries
+// not in use (what POST /build/prune removes). Volumes = no container, running or
+// stopped, refers to them (RefCount 0); deleting one deletes its data, so the row
+// carries the deletes-data warning and is never picked by "update all" or auto rules.
+function diskUsage(ctx, input) {
+  var df = input.df || {};
+  var out = { components: [], unusedVolumes: 0, buildCacheMB: 0 };
+  var cache = (df.BuildCache || []).filter(function (b) { return !b.InUse; });
+  var cacheBytes = cache.reduce(function (a, b) { return a + (b.Size || 0); }, 0);
+  out.buildCacheMB = toMB(cacheBytes);
+  if (cache.length && cacheBytes > 0) {
+    out.components.push({ id: 'buildcache', name: 'Build cache', group: 'action', installed: cache.length + ' entries',
+      available: out.buildCacheMB + ' MB', updateAvailable: true, meta: { summary: out.buildCacheMB + ' MB' } });
+  }
+  var vols = (df.Volumes || []).filter(function (v) { return v.UsageData && v.UsageData.RefCount === 0; });
+  out.unusedVolumes = vols.length;
+  if (vols.length && input.volumes !== false) {
+    var bytes = vols.reduce(function (a, v) { return a + Math.max(0, v.UsageData.Size || 0); }, 0);
+    var names = vols.map(function (v) { return v.Name.length > 24 ? v.Name.slice(0, 12) + '…' : v.Name; });
+    out.components.push({ id: 'volumes', name: 'Unused volumes', group: 'action', installed: vols.length + ' volumes',
+      available: toMB(bytes) + ' MB', updateAvailable: true,
+      meta: { summary: toMB(bytes) + ' MB', warning: 'deletes-data', note: names.slice(0, 10).join(', ') + (names.length > 10 ? ', …' : '') } });
+  }
+  return out;
+}
+
+// Removes every volume no container refers to right now (listed again here, not taken
+// from the scan). Docker refuses (409) a volume that got a container in between.
+function pruneVolumes(ctx) {
+  var r = dock(ctx, 'GET', '/volumes?filters=' + encodeURIComponent('{"dangling":["true"]}')).json || {};
+  var removed = 0, kept = [];
+  (r.Volumes || []).forEach(function (v) {
+    var d = ctx.docker.request('DELETE', '/volumes/' + encodeURIComponent(v.Name));
+    if (d.status === 204 || d.status === 200) removed++;
+    else kept.push(v.Name + ' (' + ((d.json && d.json.message) || 'HTTP ' + d.status) + ')');
+  });
+  ctx.log('Removed ' + removed + ' unused volumes.' + (kept.length ? ' Kept: ' + kept.join(', ') : ''));
 }
 
 // Networks whose containers get their own LAN address (macvlan/ipvlan, Unraid's br0).
@@ -457,6 +544,11 @@ function update(ctx, ids) {
     var r = dock(ctx, 'POST', '/images/prune?filters=' + encodeURIComponent('{"dangling":["true"]}')).json;
     ctx.log('Removed ' + ((r.ImagesDeleted || []).length) + ' unused images, freed ' + Math.round((r.SpaceReclaimed || 0) / 1048576) + ' MB.');
   }
+  if (ids.indexOf('buildcache') >= 0) {
+    var b = dock(ctx, 'POST', '/build/prune').json || {};
+    ctx.log('Removed ' + ((b.CachesDeleted || []).length) + ' build cache entries, freed ' + toMB(b.SpaceReclaimed) + ' MB.');
+  }
+  if (ids.indexOf('volumes') >= 0) pruneVolumes(ctx);
   if (failed.length) throw new Error('Not updated: ' + failed.join(', '));
   return { updated: targets.length - failed.length };
 }
@@ -493,10 +585,18 @@ function b64(str) {
   return out;
 }
 
+// Up to three private registries, each with its own login (registryHost/registryLogin,
+// registryHost2/registryLogin2, registryHost3/registryLogin3).
+var LOGIN_SLOTS = ['', '2', '3'];
+function registryHosts(ctx) {
+  return LOGIN_SLOTS.map(function (n) { return String(setting(ctx, 'registryHost' + n, '')).trim(); }).filter(function (h) { return h; });
+}
 function privateLogin(ctx, ref) {
-  var host = setting(ctx, 'registryHost', '');
-  if (!host || host !== ref.domain) return null;
-  return ctx.secret('registryLogin');
+  for (var i = 0; i < LOGIN_SLOTS.length; i++) {
+    var host = String(setting(ctx, 'registryHost' + LOGIN_SLOTS[i], '')).trim();
+    if (host && host === ref.domain) return ctx.secret('registryLogin' + LOGIN_SLOTS[i]);
+  }
+  return null;
 }
 
 function pullImage(ctx, ref) {
@@ -522,8 +622,7 @@ function choices(ctx, id) {
   }, []);
   var remote = [];
   try {
-    var r = reg(ctx, ref, 'GET', '/tags/list?n=1000', 'application/json');
-    var tags = (r.json && r.json.tags) || [];
+    var tags = allTags(ctx, ref).slice();
     // Version tags (1.2.3, v1.2, 2024.11.01, 1.2.3-ls45) first, newest first; other
     // named tags after them; signatures and per-architecture tags left out.
     var isVer = function (t) { return /^v?\d+(\.\d+)+([-+._][0-9a-z.]+)?$/i.test(t); };
@@ -545,7 +644,7 @@ function repoOf(ctx, src) {
   var m = /^https?:\/\/([^\/]+)\/([^\/]+)\/([^\/#?]+?)(\.git)?\/?$/.exec(src);
   if (!m) return null;
   if (m[1] === 'github.com') return { kind: 'github', api: 'https://api.github.com/repos/' + m[2] + '/' + m[3], owner: m[2], repo: m[3] };
-  var hosts = (setting(ctx, 'extraRegistries', '') + ',' + setting(ctx, 'registryHost', '')).split(',').map(function (h) { return h.trim(); });
+  var hosts = (setting(ctx, 'extraRegistries', '') + ',' + registryHosts(ctx).join(',')).split(',').map(function (h) { return h.trim(); });
   if (hosts.indexOf(m[1]) >= 0) return { kind: 'gitea', api: 'https://' + m[1] + '/api/v1/repos/' + m[2] + '/' + m[3], owner: m[2], repo: m[3] };
   return null;
 }

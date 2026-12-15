@@ -21,6 +21,8 @@ type fakeDocker struct {
 	created map[string]any
 	driver  string
 	removed []string // images deleted
+	volumes []string // volumes deleted
+	pruned  bool     // build cache pruned
 }
 
 func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -60,6 +62,17 @@ func (f *fakeDocker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		send(map[string]any{"Id": "bbbbbbbbbbbbbbbb"})
 	case r.Method == "GET" && p == "/containers/bbbbbbbbbbbbbbbb/json":
 		send(map[string]any{"State": map[string]any{"Running": true}})
+	case r.Method == "GET" && p == "/volumes":
+		send(map[string]any{"Volumes": []any{map[string]any{"Name": "old-data"}, map[string]any{"Name": "busy"}}})
+	case r.Method == "DELETE" && p == "/volumes/busy":
+		w.WriteHeader(409)
+		send(map[string]any{"message": "volume is in use"})
+	case r.Method == "DELETE" && strings.HasPrefix(p, "/volumes/"):
+		f.volumes = append(f.volumes, strings.TrimPrefix(p, "/volumes/"))
+		w.WriteHeader(204)
+	case r.Method == "POST" && p == "/build/prune":
+		f.pruned = true
+		send(map[string]any{"CachesDeleted": []string{"a", "b"}, "SpaceReclaimed": 3 << 20})
 	case r.Method == "DELETE" && strings.HasPrefix(p, "/images/"):
 		f.removed = append(f.removed, strings.TrimPrefix(p, "/images/"))
 		send([]any{map[string]any{"Deleted": strings.TrimPrefix(p, "/images/")}})
@@ -154,5 +167,55 @@ func TestDockerUpdateRemovesPreviousImage(t *testing.T) {
 	}
 	if len(f.removed) != 1 || f.removed[0] != "sha256:old" {
 		t.Fatalf("removed images: %v", f.removed)
+	}
+}
+
+// Build cache and volume rows: only unused entries count; volumes carry deletes-data.
+func TestDockerDiskUsage(t *testing.T) {
+	res := runPure(t, "docker", "diskUsage", map[string]any{"df": map[string]any{
+		"BuildCache": []any{map[string]any{"InUse": false, "Size": 5 << 20}, map[string]any{"InUse": true, "Size": 9 << 20}},
+		"Volumes": []any{
+			map[string]any{"Name": "old-data", "UsageData": map[string]any{"RefCount": 0, "Size": 2 << 20}},
+			map[string]any{"Name": "appdata", "UsageData": map[string]any{"RefCount": 1, "Size": 7 << 20}},
+		}}})
+	comps, _ := res["components"].([]any)
+	if len(comps) != 2 || res["unusedVolumes"] != float64(1) || res["buildCacheMB"] != float64(5) {
+		t.Fatalf("got %v", res)
+	}
+	vol := comps[1].(map[string]any)
+	meta := vol["meta"].(map[string]any)
+	if vol["id"] != "volumes" || meta["warning"] != "deletes-data" || meta["note"] != "old-data" || vol["available"] != "2 MB" {
+		t.Fatalf("volume row %v", vol)
+	}
+	off := runPure(t, "docker", "diskUsage", map[string]any{"volumes": false, "df": map[string]any{
+		"Volumes": []any{map[string]any{"Name": "x", "UsageData": map[string]any{"RefCount": 0, "Size": -1}}}}})
+	if c, _ := off["components"].([]any); len(c) != 0 || off["unusedVolumes"] != float64(1) {
+		t.Fatalf("volumeCleanup off: %v", off)
+	}
+}
+
+func TestDockerNextTagsPath(t *testing.T) {
+	for link, want := range map[string]string{
+		`</v2/library/nginx/tags/list?last=1.25&n=1000>; rel="next"`:  "/tags/list?last=1.25&n=1000",
+		`<https://ghcr.io/v2/x/y/tags/list?n=1000&last=v2>; rel=next`: "/tags/list?n=1000&last=v2",
+		"": "",
+	} {
+		if got := runPure(t, "docker", "nextTagsPath", map[string]any{"link": link})["path"]; got != want {
+			t.Fatalf("%q: got %v want %q", link, got, want)
+		}
+	}
+}
+
+// The cleanup actions: build cache via /build/prune, volumes one by one (a volume that
+// got a container in between is kept, not an error).
+func TestDockerCleanupActions(t *testing.T) {
+	f := &fakeDocker{driver: "bridge"}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	if _, err := runDocker(t, srv, "update", []string{"buildcache", "volumes"}); err != nil {
+		t.Fatal(err)
+	}
+	if !f.pruned || len(f.volumes) != 1 || f.volumes[0] != "old-data" {
+		t.Fatalf("pruned=%v volumes=%v", f.pruned, f.volumes)
 	}
 }

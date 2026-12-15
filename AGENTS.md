@@ -501,6 +501,13 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   release tag with the same digest among the newest 8 release tags (`versionTag`,
   setting `resolveTags`; sorting in `sortVersionTags`, tested). Updates carry
   `meta.releasedAt` (image config `created`) for the minimum release age.
+- Docker 1.5.0: action rows `buildcache` (unused build cache from `/system/df`, `POST
+  /build/prune`) and `volumes` (RefCount 0, deleted one by one with `DELETE /volumes/<name>`
+  after re-listing; 409 = kept). The volumes row has warning `deletes-data`: UpdateModal then
+  needs an extra "I understand" tick; setting `volumeCleanup` hides it. Action rows are never
+  in "update all" or auto rules. Up to three registry logins (`registryHost[2|3]` +
+  `registryLogin[2|3]`). Tags come from every `/tags/list` page (Link header, max 20 pages,
+  `allTags`, cached per scan). Pure helpers `diskUsage`, `nextTagsPath` are tested.
 - Setting `github` {credentialId} (Integrations page, GitHub token card; `GET/PUT
   /api/settings/github`): `http.request` GET/HEAD to api.github.com without their own
   Authorization get `Bearer <token>` (60 -> 5000 requests/h). Counts in the
