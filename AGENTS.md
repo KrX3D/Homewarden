@@ -177,6 +177,13 @@ decision is made or changed, update it in the same PR.
   anything but GET/HEAD gets 403 \`read_only_token\`.
 - Docker discover reports host (and MAC on macvlan) for containers on macvlan/ipvlan
   networks (Unraid br0), so they combine with their UniFi client entry.
+- A UniFi client in the inbox whose guest is already added from its host (Docker,
+  Proxmox; matched by address) is deleted and its network details go to the guest, when
+  the MAC is the same, missing, or Docker's address-derived MAC (02:42 + IPv4 bytes) the
+  container had before a recreate (`sameMachine`). Another MAC at that address stays.
+- Docker 1.5.1: CI job containers (`GITEA-|FORGEJO-ACTIONS-TASK-<n>-...`, `ciJob`) are
+  neither components nor discovered devices (they live for one run); they still count as
+  image users for the cleanup.
 - Cross-integration duplicates in the inbox (UniFi client + Proxmox/Docker guest):
   the guest entry stays, the client-list copy (the one carrying \`network\`) is deleted,
   and a chosen name (UniFi alias) moves to the kept entry. Added devices are never merged.
@@ -293,7 +300,8 @@ decision is made or changed, update it in the same PR.
   `/admin|user/actions/runs?limit=50` (1.25+). `failedRuns`: newest completed run per repo +
   workflow file + branch, PR events skipped. Warnings `gitea_actions_failed`,
   `gitea_runner_offline` (names in warningDetails). Missing endpoints only set
-  facts.runnersApi/runsApi. Endpoints from Gitea's swagger (1.24/1.25); tested on a fake.
+  facts.runnersApi/runsApi. Token scopes (0.10.1): read:user for runs and own runners,
+  read:admin for instance runners (403 otherwise; checked on the real Gitea). Endpoints from Gitea's swagger (1.24/1.25); tested on a fake.
 - NPM upstream check (0.10.0, setting `upstreamCheck`, default on): each enabled proxy
   host's forward_host:forward_port gets a TCP connect from Homewarden (`ctx.net.tcp`, one
   probe per target). Refused/timeout = `npm_upstream_down` with names in

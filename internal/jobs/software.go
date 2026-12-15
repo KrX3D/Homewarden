@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"regexp"
 	"strconv"
 	"strings"
@@ -444,6 +445,14 @@ func (s *Software) combine(ctx context.Context, child, parent store.Device, sour
 		_ = s.St.DeleteDevice(ctx, other.ID)
 		s.Events.Publish("device.changed", map[string]int64{"id": other.ID})
 		return child
+	case child.Status == store.StatusDiscovered && len(f.Network) > 0 && other.Status == store.StatusActive && other.Source != source &&
+		other.ParentID != nil && *other.ParentID != parent.ID && sameMachine(f.MAC, other):
+		// A client-list entry (UniFi) for a guest the user already added from its host
+		// (Docker, Proxmox): the guest stays as it is and gets the network details.
+		_ = s.St.DeleteDevice(ctx, child.ID)
+		s.Events.Publish("device.changed", map[string]int64{"id": child.ID})
+		_ = s.St.SetNetworkInfo(ctx, other.ID, parent.ID, f.Network)
+		return other
 	case child.Status == store.StatusDiscovered && other.Status == store.StatusActive && (other.Source == "scan" || other.Source == "manual"):
 		_ = s.St.DeleteDevice(ctx, child.ID)
 		s.mergeDiscovered(ctx, other, f)
@@ -454,6 +463,18 @@ func (s *Software) combine(ctx context.Context, child, parent store.Device, sour
 		return other
 	}
 	return child
+}
+
+// sameMachine reports whether a client seen with mac is the device d found by address:
+// no MAC to compare, the same MAC, or the MAC Docker derives from d's address
+// (02:42 + the four IPv4 bytes) that a container had before it was recreated.
+func sameMachine(mac string, d store.Device) bool {
+	mac = strings.ToLower(strings.TrimSpace(mac))
+	if mac == "" || d.MAC == "" || mac == strings.ToLower(d.MAC) {
+		return true
+	}
+	ip := net.ParseIP(d.Host).To4()
+	return ip != nil && mac == fmt.Sprintf("02:42:%02x:%02x:%02x:%02x", ip[0], ip[1], ip[2], ip[3])
 }
 
 // mergeDiscovered adds what a discovery knows to an existing device: the MAC when it

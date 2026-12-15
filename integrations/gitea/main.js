@@ -84,7 +84,7 @@ function actions(ctx, facts, warnings, details) {
     if (off.length) { warnings.push('gitea_runner_offline'); details.gitea_runner_offline = off.join(', '); }
   } else {
     facts.runnersApi = 'HTTP ' + rn.status;
-    ctx.log('Runners not readable (HTTP ' + rn.status + '; needs Gitea 1.24+, an admin token lists all runners).');
+    ctx.log('Runners not readable (HTTP ' + rn.status + (rn.status === 403 ? ': the token needs read:admin for instance runners, read:user for your own' : '; needs Gitea 1.24+') + ').');
   }
   var rr = firstOK(ctx, ['/admin/actions/runs?limit=50', '/user/actions/runs?limit=50']);
   if (rr.workflow_runs) {
@@ -97,7 +97,7 @@ function actions(ctx, facts, warnings, details) {
     }
   } else {
     facts.runsApi = 'HTTP ' + rr.status;
-    ctx.log('Workflow runs not readable (HTTP ' + rr.status + '; needs Gitea 1.25+).');
+    ctx.log('Workflow runs not readable (HTTP ' + rr.status + (rr.status === 403 ? ': the token needs read:user (or read:admin)' : '; needs Gitea 1.25+') + ').');
   }
 }
 
