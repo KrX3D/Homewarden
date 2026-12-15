@@ -101,6 +101,7 @@ card.
 | Homewarden → remote Docker host | TCP 2375 | Docker socket proxy (the local socket needs no port) |
 | Homewarden → NAS | TCP 445 | SMB backup target |
 | Homewarden → MQTT broker | TCP 1883 | MQTT, Home Assistant discovery |
+| Homewarden → LAN broadcast | UDP 9 | Wake-on-LAN (only reaches the LAN with host or `br0` networking) |
 | Homewarden → internet | TCP 443 | image registries, integration catalog, notifications, SSO provider, release notes |
 | Windows PC → share | TCP 445 | the PC runs your update scripts from the share |
 

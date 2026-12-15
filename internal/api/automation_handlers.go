@@ -8,6 +8,7 @@ import (
 	"github.com/KrX3D/Homewarden/internal/auth"
 	"github.com/KrX3D/Homewarden/internal/automation"
 	"github.com/KrX3D/Homewarden/internal/jobs"
+	"github.com/KrX3D/Homewarden/internal/wol"
 )
 
 // AttachAutomation registers API tokens, update policies, pending actions and MQTT.
@@ -20,6 +21,8 @@ func (s *Server) AttachAutomation(a *automation.Service, m *automation.MQTT) {
 	mux.Handle("PUT /api/devices/{id}/policy", s.authed(auth.PermDevicesManage, s.setPolicy))
 	mux.Handle("GET /api/devices/{id}/pending", s.authed(auth.PermDevicesView, s.devicePending))
 	mux.Handle("POST /api/devices/{id}/trigger", s.authed(auth.PermUpdatesRun, s.triggerDevice))
+	mux.Handle("PUT /api/devices/{id}/wake", s.authed(auth.PermDevicesManage, s.setWake))
+	mux.Handle("POST /api/devices/{id}/wake", s.authed(auth.PermUpdatesRun, s.wakeNow))
 	mux.Handle("GET /api/settings/mqtt", s.authed(auth.PermSettingsManage, s.getMQTT))
 	mux.Handle("GET /api/settings/api", s.authed(auth.PermSettingsManage, s.getAPISettings))
 	mux.Handle("PUT /api/settings/api", s.authed(auth.PermSettingsManage, s.putAPISettings))
@@ -192,4 +195,45 @@ func (s *Server) putMQTT(w http.ResponseWriter, r *http.Request) {
 	// The connection must outlive this request.
 	s.mqtt.Reload(s.baseCtx)
 	writeJSON(w, http.StatusOK, map[string]any{"settings": in, "status": s.mqtt.Status()})
+}
+
+// setWake saves the planned wake-up (device config "wake").
+func (s *Server) setWake(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.loadDevice(w, r)
+	if !ok {
+		return
+	}
+	var in wol.Settings
+	if !readJSON(w, r, &in) {
+		return
+	}
+	in.Schedule = strings.TrimSpace(in.Schedule)
+	in.Broadcast = strings.TrimSpace(in.Broadcast)
+	if in.Schedule != "" && !automation.ValidCron(in.Schedule) {
+		fail(w, http.StatusBadRequest, "invalid_cron")
+		return
+	}
+	if in.GraceMinutes < 0 || in.GraceMinutes > 1440 {
+		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	s.setConfigKey(w, r, d, "wake", in)
+}
+
+// wakeNow sends a Wake-on-LAN magic packet to the device's MAC address.
+func (s *Server) wakeNow(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.loadDevice(w, r)
+	if !ok {
+		return
+	}
+	if d.MAC == "" {
+		fail(w, http.StatusBadRequest, "no_mac")
+		return
+	}
+	targets := wol.Targets(d.Host, wol.Of(d.Config).Broadcast)
+	if err := wol.Send(r.Context(), d.MAC, targets); err != nil {
+		FailMsg(w, http.StatusBadGateway, "wake_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "targets": targets})
 }

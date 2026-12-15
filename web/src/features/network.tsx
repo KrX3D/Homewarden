@@ -38,6 +38,7 @@ const CORE: Port[] = [
   { target: 'device', proto: 'tcp', port: '…', note: { en: 'whatever port you set as online check on a device (e.g. 22, 80)', de: 'der Port, den du bei einem Gerät als Online-Prüfung einstellst (z. B. 22, 80)' } },
   { target: 'device', proto: 'tcp', port: '445', note: { en: 'SMB backup target', de: 'SMB-Backup-Ziel' } },
   { target: 'device', proto: 'tcp', port: '1883', note: { en: 'MQTT broker, if used', de: 'MQTT-Broker, falls genutzt' } },
+  { target: 'device', proto: 'udp', port: '9', note: { en: 'Wake-on-LAN magic packet (broadcast), if used; needs host or br0 networking', de: 'Wake-on-LAN Magic Packet (Broadcast), falls genutzt; braucht Host- oder br0-Netzwerk' } },
   { target: 'internet', proto: 'tcp', port: '443', note: { en: 'integration catalog (GitHub or your Gitea), notifications (Discord, Telegram, ntfy.sh), your SSO provider', de: 'Integrationskatalog (GitHub oder dein Gitea), Benachrichtigungen (Discord, Telegram, ntfy.sh), dein SSO-Anbieter' } },
 ];
 

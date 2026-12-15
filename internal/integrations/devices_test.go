@@ -153,3 +153,25 @@ func TestSynologyHelpers(t *testing.T) {
 		t.Fatal("beta package listed")
 	}
 }
+
+// Synology storage: volumes become metric disks, drives SMART rows; anything not
+// normal is a problem.
+func TestSynologyStorageHealth(t *testing.T) {
+	res := runPure(t, "synology", "storageHealth", map[string]any{
+		"volumes": []any{map[string]any{"id": "volume_1", "vol_path": "/volume1", "status": "normal", "size": map[string]any{"total": "4000000000000", "used": "3000000000000"}}},
+		"disks": []any{
+			map[string]any{"id": "sda", "name": "Drive 1", "model": "WD40EFRX ", "status": "normal", "smart_status": "normal", "temp": 34},
+			map[string]any{"id": "sdb", "name": "Drive 2", "model": "WD40EFRX", "status": "normal", "smart_status": "failing", "temp": 36, "exceed_bad_sector_thr": true},
+		}})
+	disks := res["disks"].([]any)
+	if d := disks[0].(map[string]any); d["usedPct"] != float64(75) || d["mount"] != "/volume1" {
+		t.Fatalf("disks %v", disks)
+	}
+	smart := res["smart"].([]any)
+	if smart[0].(map[string]any)["healthy"] != true || smart[1].(map[string]any)["healthy"] != false || smart[0].(map[string]any)["model"] != "WD40EFRX" {
+		t.Fatalf("smart %v", smart)
+	}
+	if p := res["problems"].([]any); len(p) != 1 || p[0] != "Drive 2: SMART failing, bad sectors" {
+		t.Fatalf("problems %v", p)
+	}
+}

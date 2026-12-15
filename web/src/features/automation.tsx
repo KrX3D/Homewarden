@@ -7,6 +7,8 @@ import { ConfirmButton, ErrorAlert, copyText, useAction } from '../components/ui
 import { IconPlus } from '../components/icons';
 import { deviceSections, settingsTabs } from '../extensions';
 
+type WakeSettings = { schedule: string; send: boolean; graceMinutes: number; broadcast: string };
+
 const PRESETS = ['0 3 * * *', '0 3 * * 0', '0 4 1 * *'];
 
 function AutomationCard({ device }: { device: Device }) {
@@ -18,16 +20,23 @@ function AutomationCard({ device }: { device: Device }) {
   const [pending, setPending] = useState<{ action: string; since: number }[]>([]);
   const [ok, setOk] = useState(false);
   const [offMin, setOffMin] = useState<number>(((device.config as { notify?: { offlineMinutes?: number } }).notify?.offlineMinutes) ?? 0);
+  const [wake, setWake] = useState<WakeSettings>({ schedule: '', send: false, graceMinutes: 15, broadcast: '', ...((device.config as { wake?: WakeSettings }).wake ?? {}) });
+  const [woke, setWoke] = useState('');
   const { busy, error, run } = useAction();
   useEffect(() => setP(saved), [JSON.stringify(saved)]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { get<typeof pending>(`/api/devices/${device.id}/pending`).then(setPending).catch(() => {}); }, [device.id, device.state]);
   if (device.kind === 'generic') return null;
   const manage = can('devices.manage');
+  const wakeNow = () => run(async () => {
+    setWoke('');
+    const r = await post<{ targets: string[] }>(`/api/devices/${device.id}/wake`, {});
+    setWoke(t('wake.sent', { to: r.targets.join(', ') }));
+  });
 
   return (
     <section className="card">
       <h2>{t('auto.title')}</h2>
-      <form className="stack" onSubmit={(e: FormEvent) => { e.preventDefault(); setOk(false); run(async () => { await put(`/api/devices/${device.id}/policy`, p); await put(`/api/devices/${device.id}/notify`, { offlineMinutes: offMin }); setOk(true); }); }}>
+      <form className="stack" onSubmit={(e: FormEvent) => { e.preventDefault(); setOk(false); run(async () => { await put(`/api/devices/${device.id}/policy`, p); await put(`/api/devices/${device.id}/notify`, { offlineMinutes: offMin }); await put(`/api/devices/${device.id}/wake`, wake); setOk(true); }); }}>
         <label className="field">{t('auto.mode')}
           <select id="pol-mode" value={p.mode} disabled={!manage} onChange={(e) => setP({ ...p, mode: e.target.value as Policy['mode'] })}>
             <option value="manual">{t('auto.manual')}</option>
@@ -67,6 +76,32 @@ function AutomationCard({ device }: { device: Device }) {
           <input id="pol-offline" type="number" min={0} max={10080} value={offMin} disabled={!manage} onChange={(e) => setOffMin(Number(e.target.value))} style={{ maxWidth: 140 }} />
           <span className="hint">{t('auto.offlineHint')}</span>
         </label>
+        <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 8 }}>
+          <strong className="small">{t('wake.title')}</strong>
+          {device.mac
+            ? <span className="row" style={{ gap: 8 }}>
+                {can('updates.run') && <button id="wake-now" type="button" className="btn subtle sm" disabled={busy} onClick={wakeNow}>{t('wake.now')}</button>}
+                <span className="small muted">{woke || t('wake.hint', { mac: device.mac })}</span>
+              </span>
+            : <span className="small muted">{t('wake.noMac')}</span>}
+          <label className="field">{t('wake.schedule')}
+            <input id="wake-schedule" type="text" className="mono" placeholder="55 11 * * *" value={wake.schedule} disabled={!manage} onChange={(e) => setWake({ ...wake, schedule: e.target.value })} />
+            <span className="hint">{t('wake.scheduleHint')}</span>
+          </label>
+          {wake.schedule.trim() !== '' && <>
+            <label className="check"><input id="wake-send" type="checkbox" checked={wake.send} disabled={!manage || !device.mac} onChange={(e) => setWake({ ...wake, send: e.target.checked })} />{t('wake.send')}</label>
+            <label className="field">{t('wake.grace')}
+              <input id="wake-grace" type="number" min={0} max={1440} value={wake.graceMinutes} disabled={!manage} onChange={(e) => setWake({ ...wake, graceMinutes: Number(e.target.value) })} style={{ maxWidth: 140 }} />
+              <span className="hint">{t('wake.graceHint')}</span>
+            </label>
+          </>}
+          {device.mac && (
+            <label className="field">{t('wake.broadcast')}
+              <input id="wake-broadcast" type="text" className="mono" placeholder="192.168.90.255" value={wake.broadcast} disabled={!manage} onChange={(e) => setWake({ ...wake, broadcast: e.target.value })} />
+              <span className="hint">{t('wake.broadcastHint')}</span>
+            </label>
+          )}
+        </fieldset>
         {ok && <div className="alert ok">{t('conn.saved')}</div>}
         <ErrorAlert error={error} />
         {manage && <div><button className="btn" type="submit" disabled={busy}>{t('common.save')}</button></div>}
