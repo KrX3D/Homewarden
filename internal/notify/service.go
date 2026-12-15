@@ -141,6 +141,12 @@ func (s *Service) Run(ctx context.Context) {
 				}
 			case "device.state":
 				s.onState(ctx, x.ID, x.State)
+			case "device.wakeMissed":
+				var mv struct {
+					Minutes int `json:"minutes"`
+				}
+				_ = json.Unmarshal(b, &mv)
+				s.onWakeMissed(ctx, x.ID, mv.Minutes)
 			case "device.metrics":
 				var mv struct {
 					Warnings []string `json:"warnings"`
@@ -248,7 +254,7 @@ func (s *Service) onSoftware(ctx context.Context, deviceID int64) {
 	for _, w := range []string{"undervoltage", "disk_problems", "datastore_full", "backup_old", "backup_errors", "unifi_offline", "eol",
 		"public_flash", "public_shares", "smb1_on", "upnp_on", "autostart_off", "no_healthcheck", "latest_tag", "stale_share_cfg",
 		"privileged", "no_notify_agent", "stale_template", "docker_img_full", "auto_update_overlap",
-		"npm_host_offline", "npm_cert_expiring", "npm_upstream_down", "weak_wifi", "ccu_restart_required", "ccu_not_connected"} {
+		"npm_host_offline", "npm_cert_expiring", "npm_upstream_down", "syno_disk_problems", "syno_power_recovery_off", "weak_wifi", "ccu_restart_required", "ccu_not_connected"} {
 		if !present[w] {
 			_ = s.St.ClearSent(ctx, fmt.Sprintf("warn:%d:%s:", deviceID, w))
 		}
@@ -279,7 +285,8 @@ func warningText(lang, w string) string {
 		"privileged": "Containers run privileged.", "no_notify_agent": "Unraid has no notification agent enabled.",
 		"stale_template": "Container templates without a container.", "docker_img_full": "docker.img is filling up.", "auto_update_overlap": "CA Auto Update may update the same items as Homewarden.",
 		"npm_host_offline": "Nginx Proxy Manager reports a proxy host as offline.", "npm_cert_expiring": "An NPM certificate expires soon and was not renewed.",
-		"npm_upstream_down": "A proxy host's upstream does not answer.",
+		"npm_upstream_down":  "A proxy host's upstream does not answer.",
+		"syno_disk_problems": "A Synology drive or volume is not healthy.", "syno_power_recovery_off": "Restore power automatically is off on the Synology NAS.",
 	}
 	de := map[string]string{
 		"weak_wifi": "Schwaches WLAN-Signal.", "ccu_restart_required": "Die CCU muss neu gestartet werden, um das Funkmodul wieder zu nutzen.", "ccu_not_connected": "Keine CCU ist mit dem Funkmodul verbunden.",
@@ -296,7 +303,8 @@ func warningText(lang, w string) string {
 		"privileged": "Container laufen privilegiert.", "no_notify_agent": "In Unraid ist kein Benachrichtigungs-Agent aktiv.",
 		"stale_template": "Container-Vorlagen ohne Container.", "docker_img_full": "docker.img läuft voll.", "auto_update_overlap": "CA Auto Update aktualisiert womöglich dasselbe wie Homewarden.",
 		"npm_host_offline": "Nginx Proxy Manager meldet einen Proxy-Host als offline.", "npm_cert_expiring": "Ein NPM-Zertifikat läuft bald ab und wurde nicht erneuert.",
-		"npm_upstream_down": "Das Ziel eines Proxy-Hosts antwortet nicht.",
+		"npm_upstream_down":  "Das Ziel eines Proxy-Hosts antwortet nicht.",
+		"syno_disk_problems": "Eine Synology-Platte oder ein Volume ist nicht in Ordnung.", "syno_power_recovery_off": "Stromversorgung automatisch wiederherstellen ist auf dem Synology-NAS aus.",
 	}
 	m := en
 	if lang == "de" {
@@ -375,6 +383,19 @@ func (s *Service) onState(ctx context.Context, deviceID int64, state string) {
 		}
 	})
 	s.mu.Unlock()
+}
+
+// onWakeMissed reports a device that is still offline some minutes after its planned
+// wake-up (device config wake). Muted during maintenance windows.
+func (s *Service) onWakeMissed(ctx context.Context, deviceID int64, minutes int) {
+	d, err := s.St.Device(ctx, deviceID)
+	if err != nil || s.St.InMaintenance(ctx, deviceID) {
+		return
+	}
+	set := LoadSettings(ctx, s.St)
+	s.Dispatch(ctx, EvOffline, Message{Title: fmt.Sprintf(s.text(set.Lang, "%s did not wake up", "%s ist nicht aufgewacht"), d.Name),
+		Body:     fmt.Sprintf(s.text(set.Lang, "Still offline %d minutes after its planned wake-up.", "%d Minuten nach dem geplanten Aufwecken noch offline."), minutes),
+		Priority: 1, Link: s.link(set, d.ID)})
 }
 
 // onMonitor reports a monitor going down (again every few checks when repeat is set),

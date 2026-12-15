@@ -6,6 +6,10 @@
 // shows per model; it also has the .pat file. Older models (e.g. DS418j) are often not
 // offered newer DSM versions in Control Panel, so the DSM row names the exact .pat and
 // the manual update steps. Homewarden never installs DSM or packages itself.
+// Storage health (SYNO.Storage.CGI.Storage) feeds metrics() and the warning
+// syno_disk_problems; SYNO.Core.Hardware.PowerRecovery is checked for "Restore power
+// automatically". Wake-on-LAN and the planned wake-up check are core features (device
+// page, Automation card), since an offline NAS cannot run an integration call.
 
 var sid = null;
 
@@ -98,6 +102,48 @@ function dsmNewer(ctx, a) {
   return { newer: r.build > i.build || (r.build === i.build && r.update > i.update) };
 }
 
+function num(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
+
+// Pure, tested: SYNO.Storage.CGI.Storage load_info -> metrics disks/smart and problems.
+function storageHealth(ctx, data) {
+  data = data || {};
+  var out = { disks: [], smart: [], problems: [] };
+  (data.volumes || []).forEach(function (v) {
+    var total = num(v.size && v.size.total), used = num(v.size && v.size.used);
+    var name = v.vol_path || v.display_name || v.id || 'volume';
+    if (total > 0) out.disks.push({ mount: name, usedPct: Math.round(100 * used / total), sizeGB: Math.round(total / 1073741824) });
+    if (v.status && v.status !== 'normal') out.problems.push(name + ' ' + v.status);
+  });
+  (data.disks || []).forEach(function (d) {
+    var name = d.name || d.longName || d.id || 'disk';
+    var smartOK = !d.smart_status || d.smart_status === 'normal' || d.smart_status === 'safe';
+    var bad = (d.status && d.status !== 'normal') || !smartOK || d.exceed_bad_sector_thr || d.below_remain_life_thr;
+    out.smart.push({ dev: name, model: String(d.model || '').trim(), healthy: !bad, tempC: d.temp !== undefined ? num(d.temp) : null });
+    if (bad) {
+      var why = [];
+      if (d.status && d.status !== 'normal') why.push(d.status);
+      if (!smartOK) why.push('SMART ' + d.smart_status);
+      if (d.exceed_bad_sector_thr) why.push('bad sectors');
+      if (d.below_remain_life_thr) why.push('worn out');
+      out.problems.push(name + ': ' + why.join(', '));
+    }
+  });
+  return out;
+}
+
+function storage(ctx) { return storageHealth(ctx, api(ctx, 'SYNO.Storage.CGI.Storage', 1, 'load_info')); }
+
+// metrics(ctx): volumes as disks, drives as SMART rows, system temperature.
+function metrics(ctx) {
+  var st = storage(ctx);
+  var out = { disks: st.disks, smart: st.smart, temps: [] };
+  try {
+    var info = api(ctx, 'SYNO.DSM.Info', 2, 'getinfo');
+    if (info.temperature !== undefined) out.temps.push({ name: 'system', c: num(info.temperature) });
+  } catch (e) {}
+  return out;
+}
+
 function center(ctx, model, major, minor) {
   var r = ctx.http.request({ method: 'GET', timeout: 30,
     url: 'https://www.synology.com/api/support/findDownloadInfo?' + q({ lang: 'en-us', product: model, major: major, minor: minor }) });
@@ -143,6 +189,21 @@ function detect(ctx) {
         meta: { warning: 'restarts-services', changelog: c && c.notes ? c.notes : undefined, note: newer ? 'Update in Package Center (Installed, Update).' : undefined } });
     });
   } catch (e) { ctx.log('Packages: ' + (e.message || e)); }
+  var warnings = [], details = {};
+  try {
+    var st = storage(ctx);
+    facts.volumes = st.disks;
+    facts.drives = st.smart.length;
+    if (st.problems.length) { warnings.push('syno_disk_problems'); details.syno_disk_problems = st.problems.join('; '); }
+  } catch (e) { ctx.log('Storage: ' + (e.message || e)); }
+  if (setting(ctx, 'powerRecoveryCheck', true)) {
+    try {
+      var pr = api(ctx, 'SYNO.Core.Hardware.PowerRecovery', 1, 'get');
+      facts.restorePower = !!pr.rc_power_config;
+      if (!pr.rc_power_config) warnings.push('syno_power_recovery_off');
+    } catch (e) { ctx.log('Power recovery: ' + (e.message || e)); }
+  }
+  if (warnings.length) { facts.warnings = warnings; facts.warningDetails = details; }
   ctx.log('Synology ' + (model || '?') + ', DSM ' + (dsm.installed || '?') + (dsm.updateAvailable ? ', newest ' + dsm.available : '') + '.');
   return { facts: facts, components: comps };
 }

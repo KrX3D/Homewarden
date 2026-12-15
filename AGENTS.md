@@ -490,6 +490,18 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   offered new DSM in Control Panel); packages compared with the download center list for
   the installed major.minor (`centerPackages`). Helpers checked on the real download
   center answer; DSM API calls not yet run (no DSM user given).
+- Synology 0.10.0: `metrics` from SYNO.Storage.CGI.Storage load_info (`storageHealth`, pure +
+  tested: volumes -> disks, drives -> smart rows with status/smart_status/bad sectors/wear),
+  warning `syno_disk_problems`; `syno_power_recovery_off` from SYNO.Core.Hardware.PowerRecovery
+  `rc_power_config` (setting `powerRecoveryCheck`). API names and fields from the DSM API
+  as used by synology-api/HA, not yet run on the real DS418j.
+- Wake-on-LAN (core, `internal/wol`): device config `wake` {schedule (cron), send,
+  graceMinutes, broadcast}, Automation card. `POST /api/devices/{id}/wake` sends a magic
+  packet now (needs the device MAC; targets 255.255.255.255 + the host's /24 broadcast,
+  UDP 9, or `broadcast`). The scheduler sends it at the planned minute when `send` and the
+  device is offline, and publishes `device.wakeMissed` when it is still offline
+  graceMinutes later (stateless: `Due(schedule, t - grace)`); notify sends it on the
+  offline channel. An integration action cannot do this: an offline device runs no jobs.
 - ESPHome 0.9.0 (beta, notify only): the device is the ESPHome dashboard (port 6052).
   `GET /devices` gives per node `deployed_version` vs `current_version` (the dashboard's
   ESPHome); nodes never flashed are skipped (`nodeComponents`). The dashboard row is
