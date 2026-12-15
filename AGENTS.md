@@ -288,6 +288,12 @@ decision is made or changed, update it in the same PR.
   `facts.pullRequests` (Gitea issues search + optional GitHub repos). New integrations
   adguard, nginx-proxy-manager and gitea are 0.9.0 beta, tested on fakes only;
   `releaseCheck` turns off the GitHub release lookup.
+- Gitea 0.10.0 (setting `actionsCheck`, default on, not for Forgejo): runners from
+  `/admin/actions/runners` (admin token) else `/user/actions/runners` (Gitea 1.24+), runs from
+  `/admin|user/actions/runs?limit=50` (1.25+). `failedRuns`: newest completed run per repo +
+  workflow file + branch, PR events skipped. Warnings `gitea_actions_failed`,
+  `gitea_runner_offline` (names in warningDetails). Missing endpoints only set
+  facts.runnersApi/runsApi. Endpoints from Gitea's swagger (1.24/1.25); tested on a fake.
 - NPM upstream check (0.10.0, setting `upstreamCheck`, default on): each enabled proxy
   host's forward_host:forward_port gets a TCP connect from Homewarden (`ctx.net.tcp`, one
   probe per target). Refused/timeout = `npm_upstream_down` with names in

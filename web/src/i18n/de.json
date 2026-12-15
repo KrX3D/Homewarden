@@ -1032,6 +1032,8 @@
  "factWarn.npm_host_offline": "Nginx Proxy Manager meldet einen Proxy-Host als offline (seine nginx-Konfiguration ist fehlgeschlagen).",
  "factWarn.npm_cert_expiring": "Ein Zertifikat in Nginx Proxy Manager läuft bald ab und wurde nicht erneuert.",
  "factWarn.npm_upstream_down": "Das Ziel eines Proxy-Hosts (Ziel-Host und -Port) antwortet nicht.",
+ "factWarn.gitea_actions_failed": "Der neueste Lauf eines Gitea-Actions-Workflows ist fehlgeschlagen.",
+ "factWarn.gitea_runner_offline": "Ein Gitea-Actions-Runner ist offline.",
  "factWarn.wan_down": "Das UniFi-Gateway meldet die Internetverbindung (WAN) als ausgefallen.",
  "factWarn.backup_verify_failed": "Die Prüfung (Verify) des neuesten Backups mindestens eines Gasts ist auf dem Backup Server fehlgeschlagen.",
  "pbs.scanned": "vom Scan {ago}",

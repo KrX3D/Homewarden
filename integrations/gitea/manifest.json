@@ -1,6 +1,6 @@
 {
   "id": "gitea",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "minCore": "0.1.0",
   "name": {
     "en": "Gitea / Forgejo (pull requests)",
@@ -95,6 +95,19 @@
       "label": {
         "en": "Check GitHub for new releases",
         "de": "GitHub auf neue Versionen prüfen"
+      }
+    },
+    {
+      "key": "actionsCheck",
+      "type": "bool",
+      "default": true,
+      "label": {
+        "en": "Check Actions runs and runners",
+        "de": "Actions-Läufe und Runner prüfen"
+      },
+      "help": {
+        "en": "Warns when the newest run of a workflow on a branch failed (Gitea 1.25+) or a runner is offline (1.24+). An admin token sees every repository and all runners, else only the token user's own. Pull request runs are left out.",
+        "de": "Warnt, wenn der neueste Lauf eines Workflows auf einem Branch fehlgeschlagen ist (Gitea 1.25+) oder ein Runner offline ist (1.24+). Ein Admin-Token sieht alle Repositories und alle Runner, sonst nur die des Token-Benutzers. Läufe von Pull Requests zählen nicht."
       }
     }
   ],
