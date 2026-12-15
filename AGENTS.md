@@ -427,6 +427,11 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   `UpdateID='<guid>'`), logging `[n/N] <title>: installed|failed|... (restart needed)`;
   `parseWuResult` is pure + tested; the script itself not yet run on a real PC. The core
   update log lists component names and versions (`UpdateList`), not ids.
+- Windows 0.12.0: `busy` capability, setting `busyUser` off (default) | active | loggedIn,
+  read with `quser` (`parseQuser`, pure + tested, English/German columns, idle formats
+  ".", "5", "1:05", "2+03:10"); active = an Active session idle less than `idleMinutes` (15).
+  Setting `rebootAction` adds action row `reboot` while facts.rebootRequired; update() runs
+  it last as `shutdown.exe /r /t 60` so the agent can report back. Not yet run on a real PC.
 - Agent on Windows strips PSModulePath before starting powershell.exe (PS 7's path breaks
   5.1 built-in modules).
 - Unraid: SSH as root; plugins via `/usr/local/sbin/plugin check|update <file>.plg`;
