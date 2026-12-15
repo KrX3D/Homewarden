@@ -1,18 +1,18 @@
 {
   "id": "wled",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "minCore": "0.1.0",
   "name": {
     "en": "WLED",
     "de": "WLED"
   },
   "description": {
-    "en": "Beta. WLED LED controllers: firmware version, build and Wi-Fi signal from /json/info (no login), compared with the newest GitHub release of the build's repository. Notify only: WLED cannot download firmware itself, the .bin is uploaded in its web UI.",
-    "de": "Beta. WLED-LED-Controller: Firmware-Version, Build und WLAN-Signal aus /json/info (ohne Login), verglichen mit der neuesten GitHub-Version des Repositorys des Builds. Nur Hinweis: WLED lädt Firmware nicht selbst, die .bin wird in seiner Weboberfläche hochgeladen."
+    "en": "Beta. WLED LED controllers: firmware version, build and Wi-Fi signal from /json/info (no login), compared with the newest GitHub release of the build's repository. Updates over OTA: Homewarden downloads the .bin of the release for this build and uploads it to WLED, which reboots.",
+    "de": "Beta. WLED-LED-Controller: Firmware-Version, Build und WLAN-Signal aus /json/info (ohne Login), verglichen mit der neuesten GitHub-Version des Repositorys des Builds. Updates per OTA: Homewarden lädt die .bin der Version für diesen Build herunter und lädt sie auf WLED hoch, das dann neu startet."
   },
   "howto": {
-    "en": "1. The address of the device is the WLED controller; nothing to set up on it.\n2. Own builds: set Release repository to the GitHub repository (owner/repo) your builds are released in. Without it the repository the firmware reports is used, else wled/WLED.\n3. Updates are shown with the release notes; install them in WLED: Config, Security & Updates, Manual OTA.",
-    "de": "1. Die Adresse des Geräts ist der WLED-Controller; dort ist nichts einzurichten.\n2. Eigene Builds: unter Release-Repository das GitHub-Repository (owner/repo) eintragen, in dem die Builds veröffentlicht werden. Ohne Eintrag wird das Repository genommen, das die Firmware meldet, sonst wled/WLED.\n3. Updates erscheinen mit Versionshinweisen; installiert werden sie in WLED: Config, Security & Updates, Manual OTA."
+    "en": "1. The address of the device is the WLED controller; nothing to set up on it.\n2. Own builds: set Release repository to the GitHub repository (owner/repo) your builds are released in. Without it the repository the firmware reports is used, else wled/WLED.\n3. Updates are shown with the release notes. Update installs WLED_<version>_<build>.bin from the release (build = what WLED reports, e.g. ESP32); custom builds without such a file stay notify only.\n4. OTA lock in WLED (Config, Security & Updates) must be off for updates from Homewarden.\n5. Optional: Busy check blocks updates while a playlist runs or a preset is active.",
+    "de": "1. Die Adresse des Geräts ist der WLED-Controller; dort ist nichts einzurichten.\n2. Eigene Builds: unter Release-Repository das GitHub-Repository (owner/repo) eintragen, in dem die Builds veröffentlicht werden. Ohne Eintrag wird das Repository genommen, das die Firmware meldet, sonst wled/WLED.\n3. Updates erscheinen mit Versionshinweisen. Update installiert WLED_<Version>_<Build>.bin aus der Version (Build = was WLED meldet, z. B. ESP32); eigene Builds ohne passende Datei bleiben nur Hinweis.\n4. Die OTA-Sperre in WLED (Config, Security & Updates) muss für Updates aus Homewarden aus sein.\n5. Optional: Die Beschäftigt-Prüfung blockiert Updates, solange eine Playlist läuft oder ein Preset aktiv ist."
   },
   "connection": "http",
   "permissions": {
@@ -20,7 +20,10 @@
     "docker": false,
     "httpDevice": true,
     "httpHosts": [
-      "api.github.com"
+      "api.github.com",
+      "github.com",
+      "objects.githubusercontent.com",
+      "release-assets.githubusercontent.com"
     ]
   },
   "settings": [
@@ -55,6 +58,28 @@
         "en": "Check for new releases",
         "de": "Auf neue Versionen prüfen"
       }
+    },
+    {
+      "key": "ota",
+      "type": "bool",
+      "default": true,
+      "label": {
+        "en": "Install updates over OTA",
+        "de": "Updates per OTA installieren"
+      },
+      "help": {
+        "en": "Off = notify only.",
+        "de": "Aus = nur Hinweis."
+      }
+    },
+    {
+      "key": "busyCheck",
+      "type": "bool",
+      "default": false,
+      "label": {
+        "en": "Busy while a playlist or preset runs",
+        "de": "Beschäftigt, solange eine Playlist oder ein Preset läuft"
+      }
     }
   ],
   "presence": {
@@ -69,7 +94,9 @@
     "intervalSeconds": 60
   },
   "capabilities": [
-    "detect"
+    "detect",
+    "update",
+    "busy"
   ],
   "entry": "main.js",
   "files": [
@@ -91,8 +118,8 @@
       "proto": "tcp",
       "port": "443",
       "note": {
-        "en": "api.github.com (newest release)",
-        "de": "api.github.com (neueste Version)"
+        "en": "api.github.com (newest release), github.com and *.githubusercontent.com (firmware download)",
+        "de": "api.github.com (neueste Version), github.com und *.githubusercontent.com (Firmware-Download)"
       }
     }
   ]

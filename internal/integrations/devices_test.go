@@ -175,3 +175,21 @@ func TestSynologyStorageHealth(t *testing.T) {
 		t.Fatalf("problems %v", p)
 	}
 }
+
+// WLED OTA picks only the exact .bin of the build WLED reports.
+func TestWLEDPickAsset(t *testing.T) {
+	assets := []any{
+		map[string]any{"name": "WLED_0.15.1_ESP32.bin", "browser_download_url": "https://github.com/wled/WLED/releases/download/v0.15.1/WLED_0.15.1_ESP32.bin", "size": 1500000},
+		map[string]any{"name": "WLED_0.15.1_ESP32_Ethernet.bin", "browser_download_url": "https://x/eth.bin"},
+		map[string]any{"name": "WLED_0.15.1_ESP8266.bin.gz", "browser_download_url": "https://x/gz"},
+	}
+	a, _ := runPure(t, "wled", "pickAsset", map[string]any{"release": "ESP32", "version": "v0.15.1", "assets": assets})["asset"].(map[string]any)
+	if a == nil || a["name"] != "WLED_0.15.1_ESP32.bin" {
+		t.Fatalf("ESP32: %v", a)
+	}
+	for _, rel := range []string{"ESP8266", "", "ESP32_custom"} {
+		if got := runPure(t, "wled", "pickAsset", map[string]any{"release": rel, "version": "0.15.1", "assets": assets})["asset"]; got != nil {
+			t.Fatalf("%q: %v", rel, got)
+		}
+	}
+}
