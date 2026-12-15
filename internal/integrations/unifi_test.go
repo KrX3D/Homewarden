@@ -86,3 +86,17 @@ func TestUniFiMatchFirmwareRelease(t *testing.T) {
 		t.Fatalf("no match expected: %v", res)
 	}
 }
+
+// Known clients older than N days are counted; clients without last_seen are not.
+func TestUniFiStaleClients(t *testing.T) {
+	now := 1_800_000_000
+	res := runPure(t, "unifi", "staleClients", map[string]any{"now": now, "days": 30, "users": []any{
+		map[string]any{"mac": "a", "last_seen": now - 40*86400, "name": "old printer"},
+		map[string]any{"mac": "b", "last_seen": now - 31*86400},
+		map[string]any{"mac": "c", "last_seen": now - 2*86400, "name": "phone"},
+		map[string]any{"mac": "d"},
+	}})
+	if res["total"] != float64(4) || res["stale"] != float64(2) || res["named"] != float64(1) {
+		t.Fatalf("got %v", res)
+	}
+}

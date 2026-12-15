@@ -74,6 +74,11 @@ function detect(ctx) {
       });
     } catch (e) { ctx.log('winget: ' + (e.message || e)); }
   }
+  // Optional restart row, offered while Windows waits for a restart.
+  if (info.reboot && setting(ctx, 'rebootAction', false)) {
+    comps.push({ id: 'reboot', name: 'Restart the PC', group: 'action', installed: 'restart pending', available: 'restart',
+      updateAvailable: true, meta: { warning: 'reboots', note: 'Windows restarts 60 s after the job starts; the busy check (user logged in) applies.' } });
+  }
   ctx.log((info.os || 'Windows') + ' ' + (info.build || '') + ': ' + comps.length + ' updates.');
   return { facts: { os: info.os, version: info.version, build: info.build, computer: info.host, rebootRequired: !!info.reboot }, components: comps };
 }
@@ -147,7 +152,51 @@ function update(ctx, ids) {
     if (r.code !== 0) failed.push(id);
   });
   if (failed.length) throw new Error('Not updated: ' + failed.join(', '));
+  // Last, so the updates above are done first. The delay lets the agent report back.
+  if (ids.indexOf('reboot') >= 0) {
+    var rb = ctx.ssh.exec("shutdown.exe /r /t 60 /c 'Homewarden: restart to finish updates' 2>&1; exit $LASTEXITCODE", { timeout: 60 });
+    if (rb.code !== 0) throw new Error('restart refused: ' + (rb.stdout || rb.stderr || 'exit ' + rb.code).trim());
+    ctx.log('Windows restarts in 60 seconds.');
+  }
   return { windowsUpdate: wu.length, winget: wg.length };
+}
+
+// Pure, tested: quser output as [{user, active, idleMin}]. Columns are localized
+// (USERNAME/BENUTZERNAME ...) and SESSIONNAME is empty for disconnected sessions, so
+// the line is read from the session id onwards: ID, STATE, IDLE TIME, LOGON TIME.
+// Idle: "." / "none" / "Kein" = under a minute, "5", "1:05", "2+03:10" (days+h:mm).
+function parseQuser(ctx, input) {
+  var out = [];
+  String(input.out || '').split(/\r?\n/).forEach(function (l, i) {
+    if (i === 0 || !l.trim()) return;
+    var tok = l.replace(/^[ >]/, '').trim().split(/\s+/);
+    var at = -1;
+    for (var k = 1; k < tok.length; k++) { if (/^\d+$/.test(tok[k])) { at = k; break; } }
+    if (at < 0 || tok.length < at + 3) return;
+    var idle = tok[at + 2], min = 0, m;
+    if ((m = /^(\d+)\+(\d+):(\d+)$/.exec(idle))) min = (+m[1]) * 1440 + (+m[2]) * 60 + (+m[3]);
+    else if ((m = /^(\d+):(\d+)$/.exec(idle))) min = (+m[1]) * 60 + (+m[2]);
+    else if (/^\d+$/.test(idle)) min = +idle;
+    out.push({ user: tok[0], active: /^(active|aktiv)/i.test(tok[at + 1]), idleMin: min });
+  });
+  return { sessions: out };
+}
+
+// busy(ctx): setting busyUser off | loggedIn (any session, also disconnected) |
+// active (an active session used within idleMinutes). quser exits 1 when nobody is
+// logged in.
+function busy(ctx) {
+  var mode = setting(ctx, 'busyUser', 'off');
+  if (mode === 'off') return { busy: false, reason: '' };
+  var r = ctx.ssh.exec('quser 2>&1 | Out-String -Width 300', { timeout: 60 });
+  var sessions = parseQuser(ctx, { out: r.stdout }).sessions;
+  if (mode === 'loggedIn' && sessions.length) {
+    return { busy: true, reason: 'logged in: ' + sessions.map(function (s) { return s.user; }).join(', ') };
+  }
+  var idle = Number(setting(ctx, 'idleMinutes', 15));
+  var used = sessions.filter(function (s) { return s.active && s.idleMin < idle; });
+  if (used.length) return { busy: true, reason: 'in use: ' + used.map(function (s) { return s.user + ' (idle ' + s.idleMin + ' min)'; }).join(', ') };
+  return { busy: false, reason: '' };
 }
 
 function metrics(ctx, opts) {
