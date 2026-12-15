@@ -342,9 +342,11 @@ decision is made or changed, update it in the same PR.
 - v3 (done, PRs #14-#16): UniFi, Windows + DeployDeck, provisioning (restore onto a
   replacement, sudoers during onboarding).
 - Done (PR #17): notifications, Home Assistant MQTT discovery.
-- Next: a PowerShell-scripts integration that runs the user's own update scripts
-  (Powershell-Update-and-Install-scripts) on PCs through the agent, so DeployDeck can be
-  retired; then confirm the 0.9.x beta integrations on real systems.
+- Done: the user's PowerShell update scripts run through the agent (windows integration,
+  `scriptsPath`), so DeployDeck can be retired.
+- Next: confirm the beta integrations on real systems (each needs the user's login or SSH
+  key on the device): synology, nanokvm, esphome, wled/tasmota (VLAN 20), adguard,
+  nginx-proxy-manager, gitea, deploydeck, unraid drift checks, Windows Update installs.
 
 ## Open questions
 
