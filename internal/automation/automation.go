@@ -10,14 +10,20 @@ import (
 
 	"github.com/robfig/cron/v3"
 
+	"github.com/KrX3D/Homewarden/internal/events"
 	"github.com/KrX3D/Homewarden/internal/jobs"
 	"github.com/KrX3D/Homewarden/internal/store"
+	"github.com/KrX3D/Homewarden/internal/wol"
 )
 
 // Service is the scheduler.
 type Service struct {
 	St *store.Store
 	Sw *jobs.Software
+	// Events receives "device.wakeMissed" (optional).
+	Events *events.Broker
+	// SendWake sends a magic packet (nil = wol.Send; replaced in tests).
+	SendWake func(ctx context.Context, mac string, targets []string) error
 }
 
 // ValidCron reports whether spec is a 5-field cron expression (or a @daily-style
@@ -117,6 +123,34 @@ func (a *Service) tick(ctx context.Context, t time.Time) {
 			if _, err := a.Trigger(ctx, d, "backup", "", "schedule"); err != nil {
 				log.Printf("scheduled backup %s: %v", d.Name, err)
 			}
+		}
+		a.wake(ctx, d, t)
+	}
+}
+
+// wake handles a device's planned wake-up: at the scheduled minute the magic packet
+// (when enabled and the device is not already on), graceMinutes later a
+// "device.wakeMissed" event when it is still offline. Stateless: both are found by
+// asking whether the schedule fired at t or at t - grace.
+func (a *Service) wake(ctx context.Context, d store.Device, t time.Time) {
+	w := wol.Of(d.Config)
+	if w.Schedule == "" {
+		return
+	}
+	if w.Send && d.MAC != "" && d.State == store.StateOffline && Due(w.Schedule, t) {
+		send := a.SendWake
+		if send == nil {
+			send = wol.Send
+		}
+		if err := send(ctx, d.MAC, wol.Targets(d.Host, w.Broadcast)); err != nil {
+			log.Printf("planned wake %s: %v", d.Name, err)
+		} else {
+			log.Printf("planned wake %s: magic packet sent", d.Name)
+		}
+	}
+	if w.GraceMinutes > 0 && a.Events != nil && Due(w.Schedule, t.Add(-time.Duration(w.GraceMinutes)*time.Minute)) {
+		if cur, err := a.St.Device(ctx, d.ID); err == nil && cur.State == store.StateOffline {
+			a.Events.Publish("device.wakeMissed", map[string]any{"id": d.ID, "minutes": w.GraceMinutes})
 		}
 	}
 }

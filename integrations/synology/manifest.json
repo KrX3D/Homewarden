@@ -1,6 +1,6 @@
 {
   "id": "synology",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "minCore": "0.1.0",
   "name": {
     "en": "Synology DSM",
@@ -11,8 +11,8 @@
     "de": "Beta. Synology-NAS über die DSM-Web-API: DSM-Version, Modell, Temperatur, installierte Pakete. Neueste DSM- und Paketversionen aus dem Download-Zentrum von Synology für das Modell, damit Updates auch erscheinen, wenn die Systemsteuerung sie nicht anbietet (ältere Modelle). Nur Hinweis: die DSM-Zeile nennt die genaue .pat-Datei und die Schritte für das manuelle Update."
   },
   "howto": {
-    "en": "1. In DSM, Control Panel, User & Group: create a user for Homewarden in the administrators group (DSM reads packages only for admins). Turn 2-step verification off for this user.\n2. Add its user name and password as a password credential and pick it under DSM user.\n3. Port: 5000 for HTTP, 5001 with HTTPS on (self-signed certificates are accepted).\n4. DSM updates: Homewarden shows the newest version for your model and the .pat link. Install it in Control Panel, Update & Restore, Manual DSM Update.",
-    "de": "1. In DSM, Systemsteuerung, Benutzer und Gruppe: einen Benutzer für Homewarden in der Gruppe administrators anlegen (DSM liefert Pakete nur für Admins). Die 2-Faktor-Anmeldung für diesen Benutzer ausschalten.\n2. Benutzername und Passwort als Zugangsdaten vom Typ Passwort anlegen und unter DSM-Benutzer auswählen.\n3. Port: 5000 für HTTP, 5001 mit HTTPS an (selbstsignierte Zertifikate werden akzeptiert).\n4. DSM-Updates: Homewarden zeigt die neueste Version für das Modell und den .pat-Link. Installieren in Systemsteuerung, Aktualisieren und Wiederherstellen, Manuelles DSM-Update."
+    "en": "1. In DSM, Control Panel, User & Group: create a user for Homewarden in the administrators group (DSM reads packages only for admins). Turn 2-step verification off for this user.\n2. Add its user name and password as a password credential and pick it under DSM user.\n3. Port: 5000 for HTTP, 5001 with HTTPS on (self-signed certificates are accepted).\n4. Wake-on-LAN and planned wake-up (e.g. before a backup at 12:00): device page, Automation card. In DSM, Control Panel, Hardware & Power, General: turn on Wake on LAN and Restore power automatically (Homewarden warns when the latter is off).\n5. DSM updates: Homewarden shows the newest version for your model and the .pat link. Install it in Control Panel, Update & Restore, Manual DSM Update.",
+    "de": "1. In DSM, Systemsteuerung, Benutzer und Gruppe: einen Benutzer für Homewarden in der Gruppe administrators anlegen (DSM liefert Pakete nur für Admins). Die 2-Faktor-Anmeldung für diesen Benutzer ausschalten.\n2. Benutzername und Passwort als Zugangsdaten vom Typ Passwort anlegen und unter DSM-Benutzer auswählen.\n3. Port: 5000 für HTTP, 5001 mit HTTPS an (selbstsignierte Zertifikate werden akzeptiert).\n4. Wake-on-LAN und geplantes Aufwecken (z. B. vor einem Backup um 12:00): Geräteseite, Karte Automatisierung. In DSM, Systemsteuerung, Hardware und Energie, Allgemein: Wake on LAN und Stromversorgung automatisch wiederherstellen einschalten (Homewarden warnt, wenn Letzteres aus ist).\n5. DSM-Updates: Homewarden zeigt die neueste Version für das Modell und den .pat-Link. Installieren in Systemsteuerung, Aktualisieren und Wiederherstellen, Manuelles DSM-Update."
   },
   "connection": "http",
   "permissions": {
@@ -67,6 +67,19 @@
         "en": "Use HTTPS (port 5001).",
         "de": "HTTPS verwenden (Port 5001)."
       }
+    },
+    {
+      "key": "powerRecoveryCheck",
+      "type": "bool",
+      "default": true,
+      "label": {
+        "en": "Warn when Restore power automatically is off",
+        "de": "Warnen, wenn Stromversorgung automatisch wiederherstellen aus ist"
+      },
+      "help": {
+        "en": "Without it the NAS stays off after a power cut until someone presses the button.",
+        "de": "Ohne die Einstellung bleibt das NAS nach einem Stromausfall aus, bis jemand den Knopf drückt."
+      }
     }
   ],
   "presence": {
@@ -81,7 +94,8 @@
     "intervalSeconds": 60
   },
   "capabilities": [
-    "detect"
+    "detect",
+    "metrics"
   ],
   "entry": "main.js",
   "files": [

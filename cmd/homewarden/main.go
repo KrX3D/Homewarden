@@ -93,7 +93,7 @@ func main() {
 	go srv.CatalogLoop(ctx) // integration updates: at start and every 6 hours
 	srv.AttachBackups()
 
-	auto := &automation.Service{St: st, Sw: sw}
+	auto := &automation.Service{St: st, Sw: sw, Events: broker}
 	engine.OnReady(auto.OnReady)
 	go auto.Run(ctx)
 	mq := &automation.MQTT{St: st, Vault: v, Events: broker, Auto: auto}
