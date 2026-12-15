@@ -173,8 +173,11 @@ export function UpdateModal({ device, comps, all, busyCheck, onClose, onStarted 
 }) {
   const t = useT();
   const [force, setForce] = useState(false);
+  const [ack, setAck] = useState(false);
   const { busy, error, run } = useAction();
   const warnings = [...new Set(comps.map((c) => c.meta?.warning as string | undefined).filter((w): w is string => !!w))];
+  // Rows that delete data (Docker volumes) need an explicit tick before starting.
+  const needsAck = warnings.includes('deletes-data');
   const start = () => run(async () => {
     const job = await post<Job>(`/api/devices/${device.id}/update`, { components: all ? ['*'] : comps.map((c) => c.id), force });
     onStarted(job);
@@ -183,7 +186,7 @@ export function UpdateModal({ device, comps, all, busyCheck, onClose, onStarted 
     <Modal wide title={t('upd.title', { name: device.name })} onClose={onClose} footer={
       <>
         <button className="btn subtle" type="button" onClick={onClose}>{t('common.cancel')}</button>
-        <button id="upd-start" className="btn" type="button" disabled={busy || comps.length === 0} onClick={start}>{t('upd.start', { n: comps.length })}</button>
+        <button id="upd-start" className="btn" type="button" disabled={busy || comps.length === 0 || (needsAck && !ack)} onClick={start}>{t('upd.start', { n: comps.length })}</button>
       </>
     }>
       <p className="small muted" style={{ margin: 0 }}>{all ? t('upd.introAll', { n: comps.length }) : t('upd.intro', { n: comps.length })}</p>
@@ -208,6 +211,7 @@ export function UpdateModal({ device, comps, all, busyCheck, onClose, onStarted 
           </ul>
         </div>
       )}
+      {needsAck && <label className="check small"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />{t('upd.confirmDeletes')}</label>}
       {busyCheck && <label className="check small"><input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />{t('sw.force')}</label>}
       <ErrorAlert error={error} />
     </Modal>

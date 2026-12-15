@@ -1,6 +1,6 @@
 {
   "id": "docker",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "minCore": "0.1.0",
   "name": {
     "en": "Docker host",
@@ -90,8 +90,8 @@
         "de": "Zusätzliche Registries"
       },
       "help": {
-        "en": "Comma-separated host names of private registries Homewarden may query. Anonymous access only for now.",
-        "de": "Kommagetrennte Hostnamen privater Registries, die Homewarden abfragen darf. Vorerst nur anonymer Zugriff."
+        "en": "Comma-separated host names of private registries Homewarden may query. Registries with a login also go into Private registry.",
+        "de": "Kommagetrennte Hostnamen privater Registries, die Homewarden abfragen darf. Registries mit Anmeldung zusätzlich unter Private Registry eintragen."
       }
     },
     {
@@ -134,6 +134,19 @@
       }
     },
     {
+      "key": "volumeCleanup",
+      "type": "bool",
+      "default": true,
+      "label": {
+        "en": "Offer to remove unused volumes",
+        "de": "Entfernen unbenutzter Volumes anbieten"
+      },
+      "help": {
+        "en": "Shows an Unused volumes entry when volumes exist that no container (running or stopped) uses. Removing them deletes their data; it only runs when you pick that entry yourself.",
+        "de": "Zeigt einen Eintrag Unbenutzte Volumes, wenn es Volumes gibt, die kein Container (laufend oder gestoppt) nutzt. Entfernen löscht ihre Daten; es läuft nur, wenn du den Eintrag selbst auswählst."
+      }
+    },
+    {
       "key": "registryHost",
       "type": "string",
       "default": "",
@@ -143,8 +156,8 @@
         "de": "Private Registry"
       },
       "help": {
-        "en": "Host of a registry that needs a login, e.g. your Gitea. Add it to Extra registries too.",
-        "de": "Host einer Registry mit Anmeldung, z. B. dein Gitea. Auch unter Zusätzliche Registries eintragen."
+        "en": "Host of a registry that needs a login, e.g. your Gitea. Add it to Extra registries too. Up to three: Private registry 2 and 3 below.",
+        "de": "Host einer Registry mit Anmeldung, z. B. dein Gitea. Auch unter Zusätzliche Registries eintragen. Bis zu drei: Private Registry 2 und 3 darunter."
       }
     },
     {
@@ -161,6 +174,50 @@
       "help": {
         "en": "Gitea: your user name and an access token with package read permission.",
         "de": "Gitea: dein Benutzername und ein Access Token mit Leserecht auf Packages."
+      }
+    },
+    {
+      "key": "registryHost2",
+      "type": "string",
+      "default": "",
+      "placeholder": "registry.gitlab.com",
+      "label": {
+        "en": "Private registry 2",
+        "de": "Private Registry 2"
+      }
+    },
+    {
+      "key": "registryLogin2",
+      "type": "credential",
+      "credentialTypes": [
+        "password",
+        "token"
+      ],
+      "label": {
+        "en": "Login for private registry 2",
+        "de": "Anmeldung für Private Registry 2"
+      }
+    },
+    {
+      "key": "registryHost3",
+      "type": "string",
+      "default": "",
+      "placeholder": "registry.gitlab.com",
+      "label": {
+        "en": "Private registry 3",
+        "de": "Private Registry 3"
+      }
+    },
+    {
+      "key": "registryLogin3",
+      "type": "credential",
+      "credentialTypes": [
+        "password",
+        "token"
+      ],
+      "label": {
+        "en": "Login for private registry 3",
+        "de": "Anmeldung für Private Registry 3"
       }
     },
     {
