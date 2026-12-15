@@ -57,6 +57,17 @@ export function useBadges(): Record<string, number> {
   return { updates, integrations: integ };
 }
 
+/**
+ * What can be ticked (pending) and what "Update all" takes: no held updates and no
+ * action rows (cleanup, reboot), those only run when ticked. `all` = send "*".
+ */
+function updateChoices(comps: Component[]) {
+  const pending = comps.filter((c) => c.updateAvailable && c.updatable);
+  const updates = pending.filter((c) => c.group !== 'action');
+  const unheld = updates.filter((c) => !c.hold);
+  return { pending, unheld, all: unheld.length === updates.length };
+}
+
 // ---------------------------------------------------------------- updates page
 
 function UpdatesPage() {
@@ -116,8 +127,7 @@ function UpdatesPage() {
         <div className="card empty"><IconUpdates /><h2>{t('updates.emptyTitle')}</h2><p>{t('updates.emptyText')}</p></div>
       ) : devices.map((d) => {
         const comps = byDevice.get(d.id)!;
-        const updatable = comps.filter((c) => c.updatable && c.group !== 'action');
-        const unheld = updatable.filter((c) => !c.hold);
+        const { pending, unheld, all } = updateChoices(comps);
         const sel = selected[d.id] ?? new Set<string>();
         const shown = expanded[d.id] ? comps : comps.slice(0, 12);
         return (
@@ -135,10 +145,10 @@ function UpdatesPage() {
                 {expanded[d.id] ? t('updates.less') : t('updates.more', { n: comps.length - 12 })}
               </button>
             )}
-            {can('updates.run') && updatable.length > 0 && (
+            {can('updates.run') && pending.length > 0 && (
               <div className="row">
-                <button className="btn" type="button" disabled={sel.size === 0} onClick={() => setConfirm({ device: d, comps: updatable.filter((c) => sel.has(c.id)), all: false })}>{t('sw.updateSelected', { n: sel.size })}</button>
-                {unheld.length > 0 && <button className="btn ghost" type="button" onClick={() => setConfirm({ device: d, comps: unheld, all: unheld.length === updatable.length })}>{t('updates.updateAll')}</button>}
+                <button className="btn" type="button" disabled={sel.size === 0} onClick={() => setConfirm({ device: d, comps: pending.filter((c) => sel.has(c.id)), all: false })}>{t('sw.updateSelected', { n: sel.size })}</button>
+                {unheld.length > 0 && <button className="btn ghost" type="button" onClick={() => setConfirm({ device: d, comps: unheld, all })}>{t('updates.updateAll')}</button>}
               </div>
             )}
           </section>
@@ -502,8 +512,7 @@ function SoftwareCard({ device }: { device: Device }) {
   // A successful update of the last 10 minutes stays visible (failures: LastUpdateProblem).
   const lastUpd = [...sw.jobs].filter((j) => j.type === 'update').sort((a, b) => b.id - a.id)[0];
   const recentOk = lastUpd && lastUpd.status === 'success' && (lastUpd.finishedAt ?? 0) > Date.now() / 1000 - 600 ? lastUpd : undefined;
-  const pending = sw.components.filter((c) => c.updateAvailable && c.updatable);
-  const unheld = pending.filter((c) => !c.hold);
+  const { pending, unheld, all } = updateChoices(sw.components);
   const hold = (c: Component, mode: HoldMode, days?: number) => run(async () => { await put(`/api/devices/${device.id}/hold`, { component: c.id, mode, days }); load(); });
   const facts = sw.facts.facts ?? {};
   const toggle = (id: string) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -539,7 +548,7 @@ function SoftwareCard({ device }: { device: Device }) {
           {can('updates.run') && pending.length > 0 && (
             <div className="row">
               <button className="btn" type="button" disabled={busy || selected.size === 0 || !!running} onClick={() => setConfirm({ comps: pending.filter((c) => selected.has(c.id)), all: false })}>{t('sw.updateSelected', { n: selected.size })}</button>
-              {unheld.length > 0 && <button className="btn ghost" type="button" disabled={busy || !!running} onClick={() => setConfirm({ comps: unheld, all: unheld.length === pending.length })}>{t('sw.updateAll')}</button>}
+              {unheld.length > 0 && <button className="btn ghost" type="button" disabled={busy || !!running} onClick={() => setConfirm({ comps: unheld, all })}>{t('sw.updateAll')}</button>}
             </div>
           )}
         </>

@@ -549,7 +549,9 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
   /build/prune`) and `volumes` (RefCount 0, deleted one by one with `DELETE /volumes/<name>`
   after re-listing; 409 = kept). The volumes row has warning `deletes-data`: UpdateModal then
   needs an extra "I understand" tick; setting `volumeCleanup` hides it. Action rows are never
-  in "update all" or auto rules. Up to three registry logins (`registryHost[2|3]` +
+  in "update all" or auto rules (`updateChoices` in software.tsx), they run when ticked.
+  The build cache row counts only what the prune removes (1.5.2: entries shared with an
+  image stay, checked on Docker 29.1). Up to three registry logins (`registryHost[2|3]` +
   `registryLogin[2|3]`). Tags come from every `/tags/list` page (Link header, max 20 pages,
   `allTags`, cached per scan). Pure helpers `diskUsage`, `nextTagsPath` are tested.
 - Setting `github` {credentialId} (Integrations page, GitHub token card; `GET/PUT
