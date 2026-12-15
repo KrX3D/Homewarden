@@ -1,6 +1,6 @@
 {
   "id": "windows",
-  "version": "0.11.4",
+  "version": "0.12.0",
   "minCore": "0.1.0",
   "name": {
     "en": "Windows (agent)",
@@ -118,6 +118,25 @@
         "de": "Zusätzlich Programme zeigen, deren Installer auf der Freigabe hinter dem Hersteller liegt. Für einen PC einschalten."
       },
       "scope": "device"
+    },
+    {
+      "key": "busyUser", "type": "select", "default": "off",
+      "options": [
+        { "value": "off", "label": { "en": "Off", "de": "Aus" } },
+        { "value": "active", "label": { "en": "Someone is using the PC", "de": "Jemand nutzt den PC" } },
+        { "value": "loggedIn", "label": { "en": "Someone is logged in", "de": "Jemand ist angemeldet" } }
+      ],
+      "label": { "en": "Busy while a user", "de": "Beschäftigt, solange ein Benutzer" },
+      "help": { "en": "Blocks updates (or warns, per the device's guard mode) while a user is logged in, or only while an active session was used within the idle minutes below. Read with quser.", "de": "Blockiert Updates (oder warnt, je nach Guard-Modus des Geräts), solange ein Benutzer angemeldet ist, oder nur solange eine aktive Sitzung innerhalb der Leerlauf-Minuten unten benutzt wurde. Gelesen mit quser." }
+    },
+    {
+      "key": "idleMinutes", "type": "number", "default": 15,
+      "label": { "en": "Idle minutes before the PC counts as free", "de": "Leerlauf-Minuten, ab denen der PC als frei gilt" }
+    },
+    {
+      "key": "rebootAction", "type": "bool", "default": false,
+      "label": { "en": "Offer a restart when Windows needs one", "de": "Neustart anbieten, wenn Windows einen braucht" },
+      "help": { "en": "Shows a Restart the PC entry while a restart is pending. Picking it restarts Windows 60 seconds after the job (after the other selected updates). Never part of automatic updates.", "de": "Zeigt einen Eintrag PC neu starten, solange ein Neustart aussteht. Auswählen startet Windows 60 Sekunden nach dem Job neu (nach den anderen gewählten Updates). Nie Teil automatischer Updates." }
     }
   ],
   "presence": {
@@ -133,7 +152,8 @@
   "capabilities": [
     "detect",
     "update",
-    "metrics"
+    "metrics",
+    "busy"
   ],
   "entry": "main.js",
   "files": [
