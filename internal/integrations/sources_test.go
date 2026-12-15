@@ -199,3 +199,49 @@ func TestGiteaPullRequests(t *testing.T) {
 		t.Fatalf("facts: %v", f)
 	}
 }
+
+// Gitea Actions: a non-admin token falls back to the user's runners and runs; the
+// newest finished run per workflow and branch counts, PR runs are left out.
+func TestGiteaActions(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var data any
+		switch r.URL.Path {
+		case "/api/v1/version":
+			data = map[string]any{"version": "1.25.2"}
+		case "/api/v1/repos/issues/search":
+			data = []any{}
+		case "/api/v1/admin/actions/runners", "/api/v1/admin/actions/runs":
+			w.WriteHeader(403)
+			return
+		case "/api/v1/user/actions/runners":
+			data = map[string]any{"runners": []any{
+				map[string]any{"id": 1, "name": "nas-runner", "status": "idle"},
+				map[string]any{"id": 2, "name": "pi-runner", "status": "offline"},
+				map[string]any{"id": 3, "name": "old", "status": "offline", "disabled": true},
+			}}
+		case "/api/v1/user/actions/runs":
+			repo := map[string]any{"full_name": "KrX/HomeClaude"}
+			data = map[string]any{"workflow_runs": []any{
+				map[string]any{"id": 9, "event": "pull_request", "status": "completed", "conclusion": "failure", "path": "docker.yml@refs/pull/4/head", "head_branch": "renovate/go", "repository": repo},
+				map[string]any{"id": 8, "event": "push", "status": "in_progress", "path": "docker.yml@refs/heads/main", "head_branch": "main", "repository": repo},
+				map[string]any{"id": 7, "event": "push", "status": "completed", "conclusion": "failure", "path": ".gitea/workflows/docker.yml@refs/heads/main", "head_branch": "main", "repository": repo, "html_url": "http://g/run/7"},
+				map[string]any{"id": 6, "event": "push", "status": "completed", "conclusion": "success", "path": ".gitea/workflows/docker.yml@refs/heads/main", "head_branch": "main", "repository": repo},
+				map[string]any{"id": 5, "event": "push", "status": "completed", "conclusion": "success", "path": "test.yml@refs/heads/main", "head_branch": "main", "repository": repo},
+				map[string]any{"id": 4, "event": "push", "status": "completed", "conclusion": "failure", "path": "test.yml@refs/heads/main", "head_branch": "main", "repository": repo},
+			}}
+		default:
+			w.WriteHeader(404)
+			return
+		}
+		json.NewEncoder(w).Encode(data)
+	}))
+	defer srv.Close()
+	res := runDetect(t, "gitea", srv, map[string]any{"releaseCheck": false})
+	f := res["facts"].(map[string]any)
+	w, _ := json.Marshal(f["warnings"])
+	d, _ := json.Marshal(f["warningDetails"])
+	if string(w) != `["gitea_runner_offline","gitea_actions_failed"]` || f["runners"] != float64(3) ||
+		string(d) != `{"gitea_actions_failed":"KrX/HomeClaude docker.yml (main)","gitea_runner_offline":"pi-runner"}` {
+		t.Fatalf("facts: %v", f)
+	}
+}
