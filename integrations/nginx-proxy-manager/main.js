@@ -42,6 +42,8 @@ function parseDate(s) {
 // checkUpstreams opens a TCP connection from Homewarden to each enabled host's
 // forward_host:forward_port (once per target). Names that do not resolve here (Docker-
 // internal names only NPM's network knows) are listed as unresolved, not as down.
+// Targets the core matches to devices that are offline or on a wake schedule are
+// listed as sleeping, not as down (lights, printers, machines that are only on at times).
 // Setting upstreamIgnore: domains, forward hosts or host:port, comma-separated.
 function checkUpstreams(ctx, hosts) {
   var ignore = {};
@@ -60,17 +62,22 @@ function checkUpstreams(ctx, hosts) {
     if (!targets[key]) { targets[key] = { host: fh, port: fp, names: [] }; order.push(key); }
     targets[key].names.push(name);
   });
-  var down = [], unresolved = [];
+  var down = [], unresolved = [], sleeping = [];
   order.forEach(function (key) {
     var t = targets[key];
     var r = ctx.net.tcp(t.host, t.port, Number(setting(ctx, 'upstreamTimeout', 3)));
     if (r.ok) return;
     var entry = { name: t.names.join(', '), target: t.host + ':' + t.port, error: r.error || '' };
-    (r.dns ? unresolved : down).push(entry);
+    if (r.sleeping) {
+      // The core knows this address as a device that is offline or only on at times.
+      entry.devices = (r.devices || []).map(function (d) { return d.name; }).join(', ');
+      sleeping.push(entry);
+    } else (r.dns ? unresolved : down).push(entry);
   });
   if (down.length) ctx.log('Upstreams not reachable: ' + down.map(function (d) { return d.name + ' -> ' + d.target; }).join('; '));
+  if (sleeping.length) ctx.log('Upstreams sleeping (device offline or on a wake schedule, not counted): ' + sleeping.map(function (d) { return d.name + ' -> ' + d.target + ' (' + d.devices + ')'; }).join('; '));
   if (unresolved.length) ctx.log('Upstream names Homewarden cannot resolve (not counted): ' + unresolved.map(function (d) { return d.target; }).join(', '));
-  return { checked: order.length, down: down, unresolved: unresolved };
+  return { checked: order.length, down: down, unresolved: unresolved, sleeping: sleeping };
 }
 
 function detect(ctx) {
@@ -98,6 +105,7 @@ function detect(ctx) {
     facts.upstreamsChecked = up.checked;
     facts.upstreamDown = up.down;
     facts.upstreamUnresolved = up.unresolved;
+    facts.upstreamSleeping = up.sleeping;
     if (up.down.length) {
       warnings.push('npm_upstream_down');
       facts.warningDetails = { npm_upstream_down: up.down.map(function (d) { return d.name + ' -> ' + d.target; }).join(', ') };

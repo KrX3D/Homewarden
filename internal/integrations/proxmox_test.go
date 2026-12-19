@@ -52,6 +52,12 @@ func runFn(t *testing.T, id string, srv *httptest.Server, settings map[string]an
 // runFnExec is runFn with exec answering ssh.exec (nil = no SSH).
 func runFnExec(t *testing.T, id string, srv *httptest.Server, settings map[string]any, exec func(cmd string, sudo bool) (string, int), fn string, arg ...any) (json.RawMessage, error) {
 	t.Helper()
+	return runFnSetup(t, id, srv, settings, exec, nil, fn, arg...)
+}
+
+// runFnSetup is runFnExec with setup filling the store first (other devices).
+func runFnSetup(t *testing.T, id string, srv *httptest.Server, settings map[string]any, exec func(cmd string, sudo bool) (string, int), setup func(*store.Store), fn string, arg ...any) (json.RawMessage, error) {
+	t.Helper()
 	dir := t.TempDir()
 	st, err := store.Open(filepath.Join(dir, "t.db"))
 	if err != nil {
@@ -77,6 +83,9 @@ func runFnExec(t *testing.T, id string, srv *httptest.Server, settings map[strin
 	in, err := r.Install(context.Background(), BuiltinSource, id)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if setup != nil {
+		setup(st)
 	}
 	h := &Host{St: st, Vault: v, Exec: exec}
 	return h.Call(context.Background(), in, store.Device{ID: 1, Name: "x", Host: u.Hostname(), Config: cfg}, fn, firstArg(arg), func(l string) { t.Log(l) })

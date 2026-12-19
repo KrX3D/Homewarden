@@ -307,7 +307,10 @@ decision is made or changed, update it in the same PR.
   probe per target). Refused/timeout = `npm_upstream_down` with names in
   `facts.warningDetails`; names that do not resolve here (Docker-internal) go to
   `facts.upstreamUnresolved` and do not warn. `upstreamIgnore` skips domains, hosts or
-  host:port (hosts that are only on sometimes). Tested on a fake only.
+  host:port (hosts that are only on sometimes). 0.11.0: a failed target whose address
+  (or resolved name) is an added device that is offline or has a wake schedule
+  (`wake.schedule`) goes to `facts.upstreamSleeping` with the device names, not down;
+  when several devices share the address, all must be asleep. Tested on a fake only.
 - Sidebar: `GET /api/overview/nav` (area health and HTTP monitors as app links, from
   monitor states only) feeds collapsible sections under the nav. Ctrl+K / Cmd+K opens
   the command palette (components/palette.tsx: pages, settings, devices, monitors,
@@ -633,8 +636,10 @@ backupBeforeUpdate = the core backs up inside update jobs}), `settings`, `log()`
 `{username, secret, type}`, `util.compareVersions`, `util.opensslAES(plain, pass)`, `ssh.exec(cmd, {sudo, timeout,
 stdin})` -> `{stdout, stderr, code}`, `http.request({method, url, headers, body,
 timeout, insecure, noRedirect})` -> `{status, headers, body, json}`, `docker.request(method, path,
-body)`, `net.tcp(host, port, timeoutSec)` -> `{ok, ms, error, dns}` (connect only, manifest
-permission `tcpProbe`), `http.upload({from: {url, headers, maxBytes}, url, field, filename,
+body)`, `net.tcp(host, port, timeoutSec)` -> `{ok, ms, error, dns, devices?, sleeping?}` (connect
+only, manifest permission `tcpProbe`; on failure `devices` = added devices at that address
+{id, name, state, lastSeen, wakeSchedule, sleeping}, `sleeping` = all offline or on a wake
+schedule), `http.upload({from: {url, headers, maxBytes}, url, field, filename,
 headers, timeout, insecure})` -> `{status, body, size, error?}` (the core downloads the file,
 max 16 MB default / 64 MB, and POSTs it as multipart; both hosts must be allowed; a
 connection closed by a rebooting device returns status 0 with `error`). Permissions in the manifest gate ssh/docker/http; HTTP only to the device host
