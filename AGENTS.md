@@ -292,8 +292,8 @@ decision is made or changed, update it in the same PR.
   proxmox-backup `facts.backupGroups` (per guest newest snapshot + verify state; tile
   and a table on the Backups page, guests matched by external id lxc/ID or qemu/ID),
   home-assistant `facts.lowBatteries` (setting batteryPercent), gitea
-  `facts.pullRequests` (Gitea issues search + optional GitHub repos). New integrations
-  adguard, nginx-proxy-manager and gitea are 0.9.0 beta, tested on fakes only;
+  `facts.pullRequests` (Gitea issues search + optional GitHub repos). adguard,
+  nginx-proxy-manager and gitea are beta (detect ran on the real systems 2026-12-15);
   `releaseCheck` turns off the GitHub release lookup.
 - Gitea 0.10.0 (setting `actionsCheck`, default on, not for Forgejo): runners from
   `/admin/actions/runners` (admin token) else `/user/actions/runners` (Gitea 1.24+), runs from
@@ -307,7 +307,8 @@ decision is made or changed, update it in the same PR.
   probe per target). Refused/timeout = `npm_upstream_down` with names in
   `facts.warningDetails`; names that do not resolve here (Docker-internal) go to
   `facts.upstreamUnresolved` and do not warn. `upstreamIgnore` skips domains, hosts or
-  host:port (hosts that are only on sometimes). Tested on a fake only.
+  host:port (hosts that are only on sometimes). Ran on the real NPM 2026-12-15 (its
+  down upstreams were really down).
 - Sidebar: `GET /api/overview/nav` (area health and HTTP monitors as app links, from
   monitor states only) feeds collapsible sections under the nav. Ctrl+K / Cmd+K opens
   the command palette (components/palette.tsx: pages, settings, devices, monitors,
@@ -352,9 +353,24 @@ decision is made or changed, update it in the same PR.
 - Done (PR #17): notifications, Home Assistant MQTT discovery.
 - Done: the user's PowerShell update scripts run through the agent (windows integration,
   `scriptsPath`), so DeployDeck can be retired.
-- Next: confirm the beta integrations on real systems (each needs the user's login or SSH
-  key on the device): synology, nanokvm, esphome, wled/tasmota (VLAN 20), adguard,
-  nginx-proxy-manager, gitea, deploydeck, unraid drift checks, Windows Update installs.
+- Done (PRs #85-#94): Docker cleanup rows, UniFi stale clients, Windows busy/reboot,
+  Gitea Actions, Synology health + Wake-on-LAN, WLED OTA, off-NAS watcher guide, fixes
+  from the 2026-12-15 live scan.
+- Next: confirm the beta integrations (below 1.0.0) on real systems, then bump to 1.0.0.
+  Each needs the user's login or SSH key on the device. State on 2026-12-19:
+  - Detect ran read-only on the real system (live scan 2026-12-15), updates not run:
+    proxmox-backup, unifi, windows (Windows Update list), adguard, nginx-proxy-manager,
+    gitea (Actions need a token with read:user), hb-rf-eth and slzb (2026-12-11).
+  - Partly: proxmox (API reads 2026-11-12; SSH key not installed, so packages and LXCs
+    not run), deploydeck (scan failed, fixed in 0.9.3, rerun not recorded).
+  - Never run on the real system: unraid (SSH key not installed; drift checks, plugins,
+    VMs, temps), synology (no DSM user), nanokvm (no login), esphome (dashboard stopped),
+    wled and tasmota (VLAN 20 not reachable from the test host), WLED OTA, Windows Update
+    installs, Windows busyUser/reboot, winget parsing.
+  - 1.0.0+ already: linux-apt, docker, octoprint, home-assistant (update.install not
+    run on the real HA).
+- DeployDeck parts not replaced (no code for them): script editing via Gitea PRs, code
+  signing, container-side (pwsh on Linux) runs.
 
 ## Open questions
 
@@ -419,8 +435,9 @@ decision is made or changed, update it in the same PR.
   `job.log`/`job.status` SSE) and `Software` (scan/update handlers, discovery of child
   devices, auto-scan on presence ready + every 6h, history/job pruning after 1 year).
 
-Integrations at 0.9.x are beta: written from documentation and tested only against
-fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real systems.
+Integrations below 1.0.0 are beta: written from documentation and tested against
+fakes. Bump to 1.0.0 once confirmed on real systems; which ones have run where is in
+"Scope / roadmap", Next.
 - Proxmox VE: reads via API (`PVEAPIToken=<tokenid>=<secret>`), installs via SSH
   (`apt-get`, LXCs with `pct exec`), snapshots LXCs before updating (keeps newest 3
   `homewarden-*`). LXC package lists are refreshed (`apt-get update`) before every check
@@ -432,7 +449,8 @@ fakes (proxmox, proxmox-backup, unraid). Bump to 1.0.0 once confirmed on real sy
 - UniFi: classic API (/proxy/network on UniFi OS), X-API-KEY or local login (TOKEN cookie + X-CSRF-Token); firmware via `cmd/devmgr upgrade`, one device at a time (deepest uplink chain first, gateways last), each waited for up to 15 min until it is online with new firmware; stops at the first that does not come back.
 - DeployDeck: session login (`POST /api/login`, cookie `dd_session`), reads `/api/hosts`
   + `/api/scripts`; update = `POST /api/scripts/{id}/run` (share) or
-  `/api/scripts/{installScriptId}/install {computer}` (PC). Tested on a fake only.
+  `/api/scripts/{installScriptId}/install {computer}` (PC). Tested on a fake; the real
+  scan (2026-12-15) failed on programs without an online version, fixed in 0.9.3.
 - Windows: PowerShell through the agent (UTF-8 forced by the agent). Windows Update via
   the COM API (verified read-only on a real Windows 10 PC), winget table parsed by
   header positions (untested on real output; winget as SYSTEM found under WindowsApps).
