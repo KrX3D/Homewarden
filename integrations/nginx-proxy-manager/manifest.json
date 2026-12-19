@@ -1,6 +1,6 @@
 {
   "id": "nginx-proxy-manager",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "minCore": "0.1.0",
   "name": {
     "en": "Nginx Proxy Manager",
@@ -81,8 +81,8 @@
         "de": "Prüfen, ob die Ziele antworten"
       },
       "help": {
-        "en": "Homewarden opens a TCP connection to the forward host and port of each enabled proxy host. Firewall rules must let Homewarden reach them. Names only NPM's Docker network knows are skipped.",
-        "de": "Homewarden öffnet eine TCP-Verbindung zu Ziel-Host und -Port jedes aktiven Proxy-Hosts. Firewall-Regeln müssen Homewarden dorthin lassen. Namen, die nur das Docker-Netz von NPM kennt, werden übersprungen."
+        "en": "Homewarden opens a TCP connection to the forward host and port of each enabled proxy host. Firewall rules must let Homewarden reach them. Names only NPM's Docker network knows are skipped. Upstreams on devices Homewarden knows as offline or with a planned wake-up count as sleeping, not down.",
+        "de": "Homewarden öffnet eine TCP-Verbindung zu Ziel-Host und -Port jedes aktiven Proxy-Hosts. Firewall-Regeln müssen Homewarden dorthin lassen. Namen, die nur das Docker-Netz von NPM kennt, werden übersprungen. Ziele auf Geräten, die Homewarden als offline kennt oder die eine geplante Aufwachzeit haben, gelten als schlafend, nicht als ausgefallen."
       }
     },
     {

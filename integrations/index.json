@@ -11,7 +11,7 @@
     { "id": "windows", "version": "0.12.0", "path": "windows" },
     { "id": "home-assistant", "version": "1.0.1", "path": "home-assistant" },
     { "id": "adguard", "version": "0.9.1", "path": "adguard" },
-    { "id": "nginx-proxy-manager", "version": "0.10.0", "path": "nginx-proxy-manager" },
+    { "id": "nginx-proxy-manager", "version": "0.11.0", "path": "nginx-proxy-manager" },
     { "id": "gitea", "version": "0.10.1", "path": "gitea" },
     { "id": "wled", "version": "0.10.0", "path": "wled" },
     { "id": "tasmota", "version": "0.9.1", "path": "tasmota" },

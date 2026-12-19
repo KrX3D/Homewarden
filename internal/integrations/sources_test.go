@@ -1,6 +1,7 @@
 package integrations
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -8,6 +9,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/KrX3D/Homewarden/internal/store"
 )
 
 // The test credential is user "root@pam!hw", secret "secret-uuid" (see runFn).
@@ -167,6 +170,76 @@ func TestNPMUpstreams(t *testing.T) {
 	res = runDetect(t, "nginx-proxy-manager", srv, map[string]any{"login": 1, "releaseCheck": false, "upstreamCheck": false})
 	if f := res["facts"].(map[string]any); f["warnings"] != nil || f["upstreamsChecked"] != nil {
 		t.Fatalf("upstreamCheck off: %v", f)
+	}
+}
+
+// TestNPMUpstreamsSleeping: a closed upstream at the address of a device Homewarden
+// knows as offline, or one with a planned wake-up, is sleeping, not down. A device
+// that is online without a wake schedule still counts as down.
+func TestNPMUpstreamsSleeping(t *testing.T) {
+	closed, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := closed.Addr().(*net.TCPAddr).Port
+	closed.Close()
+	host := func(id int, domain, fh string) map[string]any {
+		return map[string]any{"id": id, "domain_names": []string{domain}, "enabled": true, "forward_host": fh, "forward_port": port, "meta": map[string]any{"nginx_online": true}}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var data any
+		switch r.URL.Path {
+		case "/api/":
+			data = map[string]any{"version": map[string]any{"major": 2, "minor": 12, "revision": 1}}
+		case "/api/tokens":
+			data = map[string]any{"token": "jwt"}
+		case "/api/nginx/proxy-hosts":
+			data = []map[string]any{
+				host(1, "printer.krx3d.de", "127.0.0.3"),
+				host(2, "pbs.krx3d.de", "127.0.0.4"),
+				host(3, "nas.krx3d.de", "127.0.0.5"),
+				host(4, "shared.krx3d.de", "127.0.0.6"),
+			}
+		case "/api/nginx/certificates":
+			data = []any{}
+		}
+		json.NewEncoder(w).Encode(data)
+	}))
+	defer srv.Close()
+	setup := func(st *store.Store) {
+		ctx := context.Background()
+		add := func(name, ip, state, config string) {
+			d, err := st.CreateDevice(ctx, store.Device{Name: name, Host: ip, Config: json.RawMessage(config)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if state != "" {
+				st.SetDeviceState(ctx, d.ID, state, 1)
+			}
+		}
+		add("npm itself", "127.0.0.2", "", "{}") // id 1 = the device the script runs for
+		add("Printer", "127.0.0.3", store.StateOffline, "{}")
+		add("PBS", "127.0.0.4", store.StateReady, `{"wake":{"schedule":"0 2 * * *"}}`)
+		add("NAS", "127.0.0.5", store.StateReady, "{}")
+		add("Shared off", "127.0.0.6", store.StateOffline, "{}")
+		add("Shared on", "127.0.0.6", store.StateReady, "{}")
+	}
+	out, err := runFnSetup(t, "nginx-proxy-manager", srv, map[string]any{"login": 1, "releaseCheck": false}, nil, setup, "detect")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var res map[string]any
+	json.Unmarshal(out, &res)
+	f := res["facts"].(map[string]any)
+	sl, _ := json.Marshal(f["upstreamSleeping"])
+	for _, want := range []string{`"devices":"Printer"`, `"devices":"PBS"`} {
+		if !strings.Contains(string(sl), want) {
+			t.Fatalf("sleeping %s: missing %s", sl, want)
+		}
+	}
+	if strings.Contains(string(sl), "nas.") || strings.Contains(string(sl), "shared.") {
+		t.Fatalf("online devices must not sleep: %s", sl)
+	}
+	d := f["warningDetails"].(map[string]any)["npm_upstream_down"].(string)
+	if !strings.Contains(d, "nas.krx3d.de") || !strings.Contains(d, "shared.krx3d.de") || strings.Contains(d, "printer") || strings.Contains(d, "pbs") {
+		t.Fatalf("down: %s", d)
 	}
 }
 

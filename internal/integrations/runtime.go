@@ -24,6 +24,7 @@ import (
 	"github.com/KrX3D/Homewarden/internal/sshx"
 	"github.com/KrX3D/Homewarden/internal/store"
 	"github.com/KrX3D/Homewarden/internal/vault"
+	"github.com/KrX3D/Homewarden/internal/wol"
 )
 
 // Host provides the services the sandbox may hand to scripts.
@@ -286,10 +287,55 @@ func (c *call) tcpProbe(host string, port int, timeoutSec int) map[string]any {
 	ms := time.Since(start).Milliseconds()
 	if err != nil {
 		var dnsErr *net.DNSError
-		return map[string]any{"ok": false, "ms": ms, "error": err.Error(), "dns": errors.As(err, &dnsErr)}
+		out := map[string]any{"ok": false, "ms": ms, "error": err.Error(), "dns": errors.As(err, &dnsErr)}
+		if known, sleeping := c.knownDevices(host); len(known) > 0 {
+			out["devices"] = known
+			out["sleeping"] = sleeping
+		}
+		return out
 	}
 	cn.Close()
 	return map[string]any{"ok": true, "ms": ms}
+}
+
+// knownDevices finds the added devices at a probed address (same host field, or a
+// name that resolves to it). sleeping = every match is expected to be off: offline
+// in Homewarden's presence, or it has a planned wake-up (it sleeps in between).
+func (c *call) knownDevices(host string) (known []map[string]any, sleeping bool) {
+	if c.host == nil || c.host.St == nil {
+		return nil, false
+	}
+	devs, err := c.host.St.Devices(c.ctx, store.StatusActive)
+	if err != nil {
+		return nil, false
+	}
+	addrs := map[string]bool{strings.ToLower(strings.TrimSpace(host)): true}
+	if net.ParseIP(host) == nil {
+		ctx, cancel := context.WithTimeout(c.ctx, 2*time.Second)
+		ips, _ := net.DefaultResolver.LookupHost(ctx, host)
+		cancel()
+		for _, ip := range ips {
+			addrs[ip] = true
+		}
+	}
+	sleeping = true
+	for _, d := range devs {
+		if d.ID == c.dev.ID || d.Host == "" || !addrs[strings.ToLower(strings.TrimSpace(d.Host))] {
+			continue
+		}
+		wake := strings.TrimSpace(wol.Of(d.Config).Schedule)
+		asleep := d.State == store.StateOffline || wake != ""
+		sleeping = sleeping && asleep
+		e := map[string]any{"id": d.ID, "name": d.Name, "state": d.State, "sleeping": asleep}
+		if d.LastSeen != nil {
+			e["lastSeen"] = *d.LastSeen
+		}
+		if wake != "" {
+			e["wakeSchedule"] = wake
+		}
+		known = append(known, e)
+	}
+	return known, sleeping && len(known) > 0
 }
 
 // secret returns the decrypted credential chosen in a credential setting.
