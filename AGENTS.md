@@ -302,6 +302,8 @@ decision is made or changed, update it in the same PR.
   `gitea_runner_offline` (names in warningDetails). Missing endpoints only set
   facts.runnersApi/runsApi. Token scopes (0.10.1): read:user for runs and own runners,
   read:admin for instance runners (403 otherwise; checked on the real Gitea). Endpoints from Gitea's swagger (1.24/1.25); tested on a fake.
+  Forgejo is recognised by `+gitea-` in /api/v1/version (Forgejo 7+: `11.0.1+gitea-1.22.0`;
+  0.10.2, before that only a literal "forgejo" matched) and skips the release and Actions checks.
 - NPM upstream check (0.10.0, setting `upstreamCheck`, default on): each enabled proxy
   host's forward_host:forward_port gets a TCP connect from Homewarden (`ctx.net.tcp`, one
   probe per target). Refused/timeout = `npm_upstream_down` with names in
@@ -434,6 +436,11 @@ decision is made or changed, update it in the same PR.
 - `internal/integrations/` - manifest parsing, registry (install = copy to
   `/data/integrations/<id>/<version>/`, row in `integrations` table; loaded from disk on
   start, never re-downloaded), and the goja sandbox (`Host.Call`).
+  `Host.Transport` (carries ctx.http.request/upload) and `Host.Sleep` (ctx.sleep) are test
+  seams: `fakes_test.go` (`runFake`, `handlerTransport`) runs device integrations
+  (wled OTA, synology, gitea, adguard, npm, tasmota, nanokvm, slzb, hb-rf-eth, deploydeck)
+  end to end against in-process fakes of the device and of GitHub/Synology/SMLIGHT/bitShake.
+  New integrations get a fake there.
 - `internal/jobs/` - runner (4 workers, one job per device at a time, live log via
   `job.log`/`job.status` SSE) and `Software` (scan/update handlers, discovery of child
   devices, auto-scan on presence ready + every 6h, history/job pruning after 1 year).

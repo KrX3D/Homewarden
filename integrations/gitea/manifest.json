@@ -1,6 +1,6 @@
 {
   "id": "gitea",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "minCore": "0.1.0",
   "name": {
     "en": "Gitea / Forgejo (pull requests)",

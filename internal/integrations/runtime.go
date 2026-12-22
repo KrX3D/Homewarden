@@ -34,6 +34,19 @@ type Host struct {
 	Conn  *conn.Service
 	// Exec, when set, answers ssh.exec instead of SSH or the agent (tests).
 	Exec func(cmd string, sudo bool) (stdout string, code int)
+	// Transport, when set, carries ctx.http.request and ctx.http.upload (tests: fake
+	// devices and fake GitHub without a network).
+	Transport http.RoundTripper
+	// Sleep, when set, replaces the wait of ctx.sleep (tests).
+	Sleep func(time.Duration)
+}
+
+// transport is the round tripper for script HTTP: Host.Transport or a real one.
+func (h *Host) transport(insecure bool) http.RoundTripper {
+	if h != nil && h.Transport != nil {
+		return h.Transport
+	}
+	return &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure}, Proxy: http.ProxyFromEnvironment}
 }
 
 // GitHubSetting is the "github" setting: a token credential for GitHub API reads.
@@ -230,6 +243,10 @@ func (c *call) ctxObject() *goja.Object {
 	o.Set("sleep", func(ms int64) {
 		if ms > 60000 {
 			ms = 60000
+		}
+		if c.host.Sleep != nil {
+			c.host.Sleep(time.Duration(ms) * time.Millisecond)
+			return
 		}
 		select {
 		case <-time.After(time.Duration(ms) * time.Millisecond):
@@ -532,7 +549,7 @@ func (c *call) httpRequest(o httpOpts) map[string]any {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	client := &http.Client{
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: o.Insecure}, Proxy: http.ProxyFromEnvironment},
+		Transport: c.host.transport(o.Insecure),
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
 			if o.NoRedirect {
 				return http.ErrUseLastResponse
