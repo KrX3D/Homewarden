@@ -14,7 +14,7 @@ type Problem = { kind: 'monitor' | 'offline' | 'warning' | 'metric' | 'scan' | '
 type Count = { up: number; total: number };
 type Overview = {
   problems: Problem[];
-  chores: { updates: number; security: number; updateDevices: number; inbox: number; integrationUpdates: number; reboot: string[];
+  chores: { updates: number; security: number; updateDevices: number; inbox: number; integrationUpdates: number; reboot: string[]; selfBackup?: 'off' | 'failed'; keyReminder?: boolean;
     certs: { monitorId?: number; deviceId?: number; name: string; expires: number }[];
     batteries: { name: string; level: number | null; deviceId: number }[];
     prs: { count: number; bots: number; items: { repo: string; number: number; title: string; author: string; bot: boolean; url: string; forge: string }[] } };
@@ -176,6 +176,8 @@ function Chores({ c }: { c: Overview['chores'] }) {
     rows.push({ to: `/devices/${c.batteries[0].deviceId}`, icon: <IconBattery />, label: t('ov.chore.batteries'),
       extra: <span className="muted small ellipsis">{c.batteries.slice(0, 3).map((b) => b.name + (b.level != null ? ` ${b.level}%` : '')).join(', ')}</span>, n: c.batteries.length });
   }
+  if (c.selfBackup) rows.push({ to: '/backups', icon: <IconBackup />, label: t('ov.chore.selfBackup.' + c.selfBackup), n: 1 });
+  if (c.keyReminder) rows.push({ to: '/backups', icon: <IconShield />, label: t('ov.chore.masterKey'), n: 1 });
   for (const cert of c.certs) {
     const days = Math.round((cert.expires - Date.now() / 1000) / 86400);
     rows.push({ to: cert.deviceId ? `/devices/${cert.deviceId}` : '/monitors', icon: <IconPulse />, label: t('ov.chore.cert', { name: cert.name }), extra: <span className={'ov-tag ' + (days < 7 ? 'crit' : 'warn')}>{days < 0 ? t('ov.expired') : t('ov.days', { n: days })}</span>, n: 1 });

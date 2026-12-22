@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -31,6 +32,89 @@ func (s *Server) AttachBackups() {
 	m.Handle("POST /api/backups/{id}/restore", s.authed(auth.PermBackupsRun, s.restoreBackup))
 	m.Handle("PUT /api/devices/{id}/backup-settings", s.authed(auth.PermBackupsManage, s.setBackupSettings))
 	m.Handle("PUT /api/devices/{id}/guards", s.authed(auth.PermDevicesManage, s.setGuards))
+
+	m.Handle("GET /api/selfbackup", s.authed(auth.PermDevicesView, s.getSelfBackup))
+	m.Handle("PUT /api/selfbackup", s.authed(auth.PermBackupsManage, s.putSelfBackup))
+	m.Handle("POST /api/selfbackup/run", s.authed(auth.PermBackupsRun, s.runSelfBackup))
+	m.Handle("POST /api/selfbackup/key-stored", s.authed(auth.PermBackupsManage, s.keyStored))
+}
+
+// selfBackupStatus is Homewarden's own backup: settings, the newest job and the
+// master key reminder (the key itself is never sent).
+type selfBackupStatus struct {
+	Settings jobs.SelfBackup `json:"settings"`
+	Last     *store.Job      `json:"last"`
+	Key      struct {
+		Source      string `json:"source"` // env | file
+		Fingerprint string `json:"fingerprint"`
+		Stored      bool   `json:"stored"` // user confirmed a copy of this key is kept elsewhere
+	} `json:"key"`
+}
+
+func (s *Server) selfBackupStatus(ctx context.Context) selfBackupStatus {
+	var st selfBackupStatus
+	st.Settings = jobs.LoadSelfBackup(ctx, s.Store)
+	if j, err := s.Store.LastJobOfType(ctx, "selfbackup"); err == nil {
+		st.Last = &j
+	}
+	st.Key.Source, st.Key.Fingerprint = s.Vault.Source, s.Vault.Fingerprint
+	stored, _ := s.Store.GetSetting(ctx, "masterkey.stored", "")
+	st.Key.Stored = stored != "" && stored == s.Vault.Fingerprint
+	return st
+}
+
+func (s *Server) getSelfBackup(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.selfBackupStatus(r.Context()))
+}
+
+func (s *Server) putSelfBackup(w http.ResponseWriter, r *http.Request) {
+	var in jobs.SelfBackup
+	if !readJSON(w, r, &in) {
+		return
+	}
+	if in.Keep < 1 || in.Keep > 365 {
+		in.Keep = 14
+	}
+	in.Schedule = strings.TrimSpace(in.Schedule)
+	if in.Schedule != "" && !automation.ValidCron(in.Schedule) {
+		fail(w, http.StatusBadRequest, "invalid_cron")
+		return
+	}
+	if in.TargetID != 0 {
+		if _, err := s.Store.BackupTarget(r.Context(), in.TargetID); err != nil {
+			fail(w, http.StatusBadRequest, "invalid_target")
+			return
+		}
+	}
+	b, _ := json.Marshal(in)
+	if err := s.Store.SetSetting(r.Context(), "selfbackup", string(b)); err != nil {
+		internal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.selfBackupStatus(r.Context()))
+}
+
+func (s *Server) runSelfBackup(w http.ResponseWriter, r *http.Request) {
+	if jobs.LoadSelfBackup(r.Context(), s.Store).TargetID == 0 {
+		fail(w, http.StatusBadRequest, "invalid_target")
+		return
+	}
+	j, err := s.sw.Software.EnqueueSelfBackup(r.Context(), PrincipalFrom(r).User.Username)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, j)
+}
+
+// keyStored records that the user keeps a copy of the current master key elsewhere.
+// It is tied to the key's fingerprint, so a new key brings the reminder back.
+func (s *Server) keyStored(w http.ResponseWriter, r *http.Request) {
+	if err := s.Store.SetSetting(r.Context(), "masterkey.stored", s.Vault.Fingerprint); err != nil {
+		internal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.selfBackupStatus(r.Context()))
 }
 
 func (s *Server) listTargets(w http.ResponseWriter, r *http.Request) {
@@ -103,6 +187,10 @@ func (s *Server) deleteTarget(w http.ResponseWriter, r *http.Request) {
 	id, err := PathID(r)
 	if err != nil {
 		fail(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	if jobs.LoadSelfBackup(r.Context(), s.Store).TargetID == id {
+		fail(w, http.StatusConflict, "target_in_use")
 		return
 	}
 	if err := s.Store.DeleteBackupTarget(r.Context(), id); err != nil {

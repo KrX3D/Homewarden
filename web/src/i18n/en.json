@@ -1134,5 +1134,21 @@
  "upd.openActivity": "Open Activity",
  "factWarn.weak_wifi": "Weak Wi-Fi signal (below 30%).",
  "factWarn.ccu_restart_required": "The CCU must be restarted to use the radio module again.",
- "factWarn.ccu_not_connected": "No CCU is connected to the radio module."
+ "factWarn.ccu_not_connected": "No CCU is connected to the radio module.",
+ "selfBackup.title": "Homewarden itself",
+ "selfBackup.intro": "A consistent copy of Homewarden's database (devices, history, settings and the encrypted secrets), gzipped into the folder {folder} on the target. Restore: stop the container, unpack the newest copy to homewarden.db in appdata, start it again.",
+ "selfBackup.needTarget": "Add a target below first.",
+ "selfBackup.off": "Off",
+ "selfBackup.failed": "Last run failed",
+ "selfBackup.running": "Running",
+ "selfBackup.keyTitle": "Store the master key somewhere else",
+ "selfBackup.keyFile": "Stored secrets can only be read with the master key. It is in master.key in appdata and is not part of the database copy on purpose. Copy it into a password manager, otherwise a lost appdata folder means entering every password and token again.",
+ "selfBackup.keyEnv": "Stored secrets can only be read with the master key, which comes from the variable HOMEWARDEN_MASTER_KEY. It is not part of the database copy. Keep the value in a password manager, not only in the container template.",
+ "selfBackup.fingerprint": "Fingerprint of the current key (compare with your copy, not secret):",
+ "selfBackup.keyConfirm": "I have stored the key",
+ "selfBackup.keyStored": "You confirmed a copy of this key is stored elsewhere.",
+ "ov.chore.selfBackup.off": "Back up Homewarden's own database",
+ "ov.chore.selfBackup.failed": "Homewarden's own backup failed",
+ "ov.chore.masterKey": "Store the master key somewhere else",
+ "error.target_in_use": "Homewarden's own backup uses this target. Pick another one there first."
 }

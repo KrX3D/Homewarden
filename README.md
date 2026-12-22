@@ -63,6 +63,17 @@ optional and only needed to see and update containers on that host.
 Homewarden is meant for the local network only. Put it behind your reverse proxy, but
 do not expose it to the internet.
 
+### Backing up Homewarden itself
+
+Backups, Homewarden itself: pick a backup target (SMB share or mounted folder) and a
+schedule (default daily 03:30). Homewarden writes a consistent copy of its database as
+`homewarden-self/<date>_homewarden.db.gz` and keeps the newest 14. To restore, stop the
+container, unpack the newest copy to `homewarden.db` in appdata and start it again.
+
+The copy does not contain the master key (`master.key` in appdata, or
+`HOMEWARDEN_MASTER_KEY`), which every stored password and token needs. Put it in a
+password manager; the card shows its fingerprint so you can check your copy.
+
 ### Watching Homewarden from outside
 
 Homewarden cannot report its own outage. Set up at least one of these (details in

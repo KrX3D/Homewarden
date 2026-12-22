@@ -85,6 +85,7 @@ func main() {
 	sw.Register()
 	sw.RegisterBackup()
 	sw.RegisterRestore()
+	sw.RegisterSelfBackup()
 	runner.Start(ctx, 4)
 	engine.OnReady(sw.OnReady)
 	go sw.AutoScan(ctx)

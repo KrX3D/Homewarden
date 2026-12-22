@@ -87,6 +87,10 @@ type ovChores struct {
 	IntegrationUpdates int         `json:"integrationUpdates"`
 	Reboot             []string    `json:"reboot"`
 	Certs              []ovCert    `json:"certs"`
+	// SelfBackup is "off" (no target chosen) or "failed" (newest run failed).
+	SelfBackup string `json:"selfBackup,omitempty"`
+	// KeyReminder: nobody confirmed a copy of the master key is kept elsewhere.
+	KeyReminder bool `json:"keyReminder"`
 }
 
 type ovCount struct {
@@ -334,6 +338,16 @@ func (s *Server) buildOverview(r *http.Request) (map[string]any, error) {
 	if p.Can(auth.PermIntegrationsManage) && s.sw.Registry != nil {
 		entries, _, _ := s.cachedCatalog(ctx, false)
 		chores.IntegrationUpdates = len(s.integrationUpdatesFrom(entries))
+	}
+	if p.Can(auth.PermBackupsManage) {
+		sb := s.selfBackupStatus(ctx)
+		switch {
+		case sb.Settings.TargetID == 0:
+			chores.SelfBackup = "off"
+		case sb.Last != nil && sb.Last.Status == store.JobFailed:
+			chores.SelfBackup = "failed"
+		}
+		chores.KeyReminder = !sb.Key.Stored
 	}
 
 	// Monitors: problems, areas, outages.

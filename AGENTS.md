@@ -107,6 +107,18 @@ decision is made or changed, update it in the same PR.
 
 - Separate Backups section: targets (SMB share first), retention, per-device jobs.
 - Backup health: last backup age per device, alert when older than N days, PBS results.
+- Self-backup (Backups page, card "Homewarden itself"; `internal/jobs/selfbackup.go`):
+  setting `selfbackup` {targetId, schedule (default `30 3 * * *`), keep (14)}; job type
+  `selfbackup` (no device) runs `VACUUM INTO` (`Store.Snapshot`) into a temp folder next
+  to the DB, gzips it to `homewarden-self/<date>_homewarden.db.gz` on the target and
+  prunes only files with that name pattern (`Target.List`, `selfBackupPrune`). Scheduled
+  in the automation tick; failures notify like every failed job. The master key is never
+  in the copy and never sent by the API: `vault.Source` (env|file) and `Fingerprint`
+  (16 hex of SHA-256) only. "I have stored the key" saves setting `masterkey.stored` =
+  fingerprint, so a new key brings the reminder back. Overview chores `selfBackup`
+  (off|failed) and `keyReminder` (backups.manage only). A target used by it cannot be
+  deleted (409 `target_in_use`). API: GET/PUT `/api/selfbackup`, POST
+  `/api/selfbackup/run`, POST `/api/selfbackup/key-stored`.
 
 ### Discovery and onboarding
 

@@ -18,6 +18,8 @@ var ErrNotFound = errors.New("not found")
 // Store wraps the database handle.
 type Store struct {
 	DB *sql.DB
+	// Path is the database file (for the self-backup snapshot's temp folder).
+	Path string
 	// CredentialKeys returns the setting keys of type credential of all installed
 	// integrations (e.g. apiToken, apiKey), so credential usage counts them too.
 	CredentialKeys func() []string
@@ -33,12 +35,19 @@ func Open(path string) (*Store, error) {
 	// One connection serialises writers, which removes SQLITE_BUSY entirely. Homewarden's
 	// load is a handful of requests and background scans, far below what that limits.
 	db.SetMaxOpenConns(1)
-	s := &Store{DB: db}
+	s := &Store{DB: db, Path: path}
 	if err := s.migrate(context.Background()); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return s, nil
+}
+
+// Snapshot writes a consistent copy of the whole database to dest (which must not
+// exist) with VACUUM INTO: one transaction, so it is safe while Homewarden runs.
+func (s *Store) Snapshot(ctx context.Context, dest string) error {
+	_, err := s.DB.ExecContext(ctx, "VACUUM INTO ?", dest)
+	return err
 }
 
 // Close closes the database.

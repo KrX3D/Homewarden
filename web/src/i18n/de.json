@@ -1134,5 +1134,21 @@
  "upd.openActivity": "Aktivität öffnen",
  "factWarn.weak_wifi": "Schwaches WLAN-Signal (unter 30 %).",
  "factWarn.ccu_restart_required": "Die CCU muss neu gestartet werden, um das Funkmodul wieder zu nutzen.",
- "factWarn.ccu_not_connected": "Keine CCU ist mit dem Funkmodul verbunden."
+ "factWarn.ccu_not_connected": "Keine CCU ist mit dem Funkmodul verbunden.",
+ "selfBackup.title": "Homewarden selbst",
+ "selfBackup.intro": "Eine konsistente Kopie der Homewarden-Datenbank (Geräte, Verlauf, Einstellungen und die verschlüsselten Geheimnisse), gepackt (gzip) in den Ordner {folder} auf dem Ziel. Wiederherstellen: Container stoppen, die neueste Kopie als homewarden.db in appdata entpacken, wieder starten.",
+ "selfBackup.needTarget": "Lege zuerst unten ein Ziel an.",
+ "selfBackup.off": "Aus",
+ "selfBackup.failed": "Letzter Lauf fehlgeschlagen",
+ "selfBackup.running": "Läuft",
+ "selfBackup.keyTitle": "Bewahre den Master-Key woanders auf",
+ "selfBackup.keyFile": "Gespeicherte Geheimnisse lassen sich nur mit dem Master-Key lesen. Er liegt in master.key in appdata und ist absichtlich nicht Teil der Datenbankkopie. Kopiere ihn in einen Passwortmanager, sonst heißt ein verlorener appdata-Ordner, alle Passwörter und Tokens neu einzugeben.",
+ "selfBackup.keyEnv": "Gespeicherte Geheimnisse lassen sich nur mit dem Master-Key lesen, der aus der Variable HOMEWARDEN_MASTER_KEY kommt. Er ist nicht Teil der Datenbankkopie. Bewahre den Wert in einem Passwortmanager auf, nicht nur im Container-Template.",
+ "selfBackup.fingerprint": "Fingerabdruck des aktuellen Keys (zum Vergleich mit deiner Kopie, nicht geheim):",
+ "selfBackup.keyConfirm": "Ich habe den Key gesichert",
+ "selfBackup.keyStored": "Du hast bestätigt, dass eine Kopie dieses Keys woanders liegt.",
+ "ov.chore.selfBackup.off": "Homewardens eigene Datenbank sichern",
+ "ov.chore.selfBackup.failed": "Homewardens eigenes Backup fehlgeschlagen",
+ "ov.chore.masterKey": "Master-Key woanders aufbewahren",
+ "error.target_in_use": "Das eigene Backup von Homewarden nutzt dieses Ziel. Wähle dort zuerst ein anderes."
 }
