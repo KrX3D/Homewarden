@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  del, get, post, put, type Backup, type BackupSettings, type BackupTarget, type Credential, type Device, type Guard, type Integration,
+  del, get, post, put, type Backup, type BackupSettings, type BackupTarget, type Credential, type Device, type Guard, type Integration, type SelfBackupStatus,
 } from '../api';
 import { formatAgo, formatTime, useLang, useT } from '../i18n';
 import { useSession } from '../session';
@@ -105,6 +105,8 @@ function BackupsPage() {
       </div>
       <ErrorAlert error={run.error} />
 
+      <SelfBackupCard targets={targets} />
+
       {(devices ?? []).filter((d) => d.kind === 'proxmox-backup').map((d) => <PBSGroups key={d.id} device={d} guests={devices ?? []} />)}
 
       <section className="stack">
@@ -159,6 +161,70 @@ function BackupsPage() {
       </section>
       {editing && <TargetModal target={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
     </>
+  );
+}
+
+/** Homewarden's own database: target, schedule, retention, and the master key reminder. */
+function SelfBackupCard({ targets }: { targets: BackupTarget[] }) {
+  const t = useT();
+  const lang = useLang();
+  const { can } = useSession();
+  const [st, setSt] = useState<SelfBackupStatus | null>(null);
+  const [form, setForm] = useState<SelfBackupStatus['settings'] | null>(null);
+  const [ok, setOk] = useState(false);
+  const { busy, error, run } = useAction();
+  const load = useCallback(() => {
+    get<SelfBackupStatus>('/api/selfbackup').then((x) => { setSt(x); setForm((f) => f ?? x.settings); }).catch(() => {});
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  useEvents({ 'job.status': (e: { type?: string }) => e.type === 'selfbackup' && load() }, load);
+  if (!st || !form) return null;
+  const manage = can('backups.manage');
+  const last = st.last;
+  const lastPill = !last ? <span className="pill off">{t('backups.never')}</span>
+    : last.status === 'success' ? <span className="pill dot ok">{formatAgo(lang, last.finishedAt ?? last.createdAt)}</span>
+    : last.status === 'failed' ? <span className="pill dot crit">{t('selfBackup.failed')}</span>
+    : <span className="pill dot">{t('selfBackup.running')}</span>;
+
+  return (
+    <section className="card stack">
+      <div className="card-head">
+        <h2 className="grow">{t('selfBackup.title')}</h2>
+        {lastPill}
+        {last && <Link className="small" to={`/activity/${last.id}`}>{t('sw.showLog')}</Link>}
+        {can('backups.run') && st.settings.targetId > 0 && <button className="btn ghost sm" type="button" disabled={busy} onClick={() => run(async () => { await post('/api/selfbackup/run'); load(); })}>{t('backups.runNow')}</button>}
+      </div>
+      <p className="small muted">{t('selfBackup.intro', { folder: 'homewarden-self' })}</p>
+      {targets.length === 0 ? <p className="small muted">{t('selfBackup.needTarget')}</p> : manage && (
+        <form className="stack" onSubmit={(e) => { e.preventDefault(); setOk(false); run(async () => { setSt(await put<SelfBackupStatus>('/api/selfbackup', form)); setOk(true); }); }}>
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <label className="field" style={{ flex: '2 1 200px' }}>{t('backups.target')}
+              <select id="sb-target" value={form.targetId || ''} onChange={(e) => setForm({ ...form, targetId: Number(e.target.value) || 0 })}>
+                <option value="">{t('selfBackup.off')}</option>
+                {targets.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            </label>
+            <label className="field" style={{ flex: '1 1 160px' }}>{t('auto.backupSchedule')}
+              <input id="sb-schedule" type="text" className="mono" value={form.schedule} onChange={(e) => setForm({ ...form, schedule: e.target.value })} placeholder="30 3 * * *" />
+            </label>
+            <label className="field" style={{ flex: '0 1 110px' }}>{t('backups.keep')}
+              <input id="sb-keep" type="number" min={1} max={365} value={form.keep} onChange={(e) => setForm({ ...form, keep: Number(e.target.value) })} />
+            </label>
+          </div>
+          <span className="hint">{t('auto.cronHint')}</span>
+          {ok && <div className="alert ok">{t('conn.saved')}</div>}
+          <div><button className="btn" type="submit" disabled={busy}>{t('common.save')}</button></div>
+        </form>
+      )}
+      <div className={'alert ' + (st.key.stored ? 'ok' : 'warn')}>
+        <strong>{t('selfBackup.keyTitle')}</strong>
+        <p className="small">{t(st.key.source === 'env' ? 'selfBackup.keyEnv' : 'selfBackup.keyFile')}</p>
+        <p className="small">{t('selfBackup.fingerprint')} <span className="mono">{st.key.fingerprint}</span></p>
+        {st.key.stored ? <p className="small">{t('selfBackup.keyStored')}</p>
+          : manage && <div><button className="btn ghost sm" type="button" disabled={busy} onClick={() => run(async () => { setSt(await post<SelfBackupStatus>('/api/selfbackup/key-stored')); })}>{t('selfBackup.keyConfirm')}</button></div>}
+      </div>
+      <ErrorAlert error={error} />
+    </section>
   );
 }
 

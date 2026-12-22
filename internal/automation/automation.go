@@ -107,6 +107,11 @@ func (a *Service) Run(ctx context.Context) {
 }
 
 func (a *Service) tick(ctx context.Context, t time.Time) {
+	if sb := jobs.LoadSelfBackup(ctx, a.St); sb.TargetID != 0 && sb.Schedule != "" && Due(sb.Schedule, t) {
+		if _, err := a.Sw.EnqueueSelfBackup(ctx, "schedule"); err != nil {
+			log.Printf("scheduled Homewarden backup: %v", err)
+		}
+	}
 	devs, err := a.St.Devices(ctx, store.StatusActive)
 	if err != nil {
 		return

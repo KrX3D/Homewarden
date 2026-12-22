@@ -37,6 +37,9 @@ type Target interface {
 	Put(ctx context.Context, rel string, r io.Reader) (int64, error)
 	Open(ctx context.Context, rel string) (io.ReadCloser, error)
 	Remove(ctx context.Context, rel string) error
+	// List returns the file names directly inside the folder rel (none when it does
+	// not exist yet).
+	List(ctx context.Context, rel string) ([]string, error)
 	Close() error
 }
 
@@ -117,6 +120,27 @@ func (l *local) Remove(_ context.Context, rel string) error {
 		return err
 	}
 	return os.Remove(p)
+}
+
+func (l *local) List(_ context.Context, rel string) ([]string, error) {
+	p, err := l.full(rel)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, e := range entries {
+		if !e.IsDir() {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
 }
 
 func (l *local) Close() error { return nil }
@@ -218,6 +242,27 @@ func (s *smbTarget) Remove(ctx context.Context, rel string) error {
 		return err
 	}
 	return s.share.WithContext(ctx).Remove(p)
+}
+
+func (s *smbTarget) List(ctx context.Context, rel string) ([]string, error) {
+	p, err := s.full(rel)
+	if err != nil {
+		return nil, err
+	}
+	infos, err := s.share.WithContext(ctx).ReadDir(p)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, fi := range infos {
+		if !fi.IsDir() {
+			out = append(out, fi.Name())
+		}
+	}
+	return out, nil
 }
 
 func (s *smbTarget) Close() error {

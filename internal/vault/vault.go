@@ -10,7 +10,9 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -23,16 +25,27 @@ const prefix = "v1:"
 // Vault seals and opens secrets.
 type Vault struct {
 	aead cipher.AEAD
+	// Source is where the key came from: "env" (HOMEWARDEN_MASTER_KEY) or "file"
+	// (master.key in the data folder). Empty for New.
+	Source string
+	// Fingerprint identifies the key without revealing it (first 16 hex chars of its
+	// SHA-256), so a stored copy can be checked against the running one.
+	Fingerprint string
 }
 
 // Load returns a vault using the key from the environment or dataDir/master.key,
 // creating that file if neither exists.
 func Load(dataDir string) (*Vault, error) {
-	key, err := loadKey(dataDir)
+	key, source, err := loadKey(dataDir)
 	if err != nil {
 		return nil, err
 	}
-	return New(key)
+	v, err := New(key)
+	if err != nil {
+		return nil, err
+	}
+	v.Source = source
+	return v, nil
 }
 
 // New returns a vault for a 32-byte key.
@@ -48,33 +61,35 @@ func New(key []byte) (*Vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Vault{aead: aead}, nil
+	sum := sha256.Sum256(key)
+	return &Vault{aead: aead, Fingerprint: hex.EncodeToString(sum[:8])}, nil
 }
 
-func loadKey(dataDir string) ([]byte, error) {
+func loadKey(dataDir string) ([]byte, string, error) {
 	if env := strings.TrimSpace(os.Getenv("HOMEWARDEN_MASTER_KEY")); env != "" {
 		key, err := base64.StdEncoding.DecodeString(env)
 		if err != nil {
-			return nil, fmt.Errorf("HOMEWARDEN_MASTER_KEY is not valid base64: %w", err)
+			return nil, "", fmt.Errorf("HOMEWARDEN_MASTER_KEY is not valid base64: %w", err)
 		}
-		return key, nil
+		return key, "env", nil
 	}
 	path := filepath.Join(dataDir, "master.key")
 	raw, err := os.ReadFile(path)
 	if err == nil {
-		return base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
+		key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
+		return key, "file", err
 	}
 	if !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+		return nil, "", fmt.Errorf("read %s: %w", path, err)
 	}
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := os.WriteFile(path, []byte(base64.StdEncoding.EncodeToString(key)+"\n"), 0o600); err != nil {
-		return nil, fmt.Errorf("write %s: %w", path, err)
+		return nil, "", fmt.Errorf("write %s: %w", path, err)
 	}
-	return key, nil
+	return key, "file", nil
 }
 
 // Encrypt seals plain text into a self-describing string safe to store in the database.

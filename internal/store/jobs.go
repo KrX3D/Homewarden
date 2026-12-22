@@ -163,3 +163,13 @@ func (s *Store) LastJob(ctx context.Context, deviceID int64, typ string) (Job, e
 	}
 	return j, err
 }
+
+// LastJobOfType returns the newest job of a type, whatever its device (used for jobs
+// without one, like the self-backup).
+func (s *Store) LastJobOfType(ctx context.Context, typ string) (Job, error) {
+	j, err := scanJob(s.DB.QueryRowContext(ctx, "SELECT "+jobCols+" FROM jobs WHERE type = ? ORDER BY id DESC LIMIT 1", typ), false)
+	if errors.Is(err, sql.ErrNoRows) {
+		return j, ErrNotFound
+	}
+	return j, err
+}
