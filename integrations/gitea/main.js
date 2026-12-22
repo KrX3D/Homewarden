@@ -136,9 +136,11 @@ function detect(ctx) {
   prs.sort(function (a, b) { return b.created - a.created; });
   var facts = { version: ver, openPRs: prs.length, botPRs: prs.filter(function (p) { return p.bot; }).length, pullRequests: prs.slice(0, 100) };
 
-  var comp = { id: 'app', name: /forgejo/i.test(ver) ? 'Forgejo' : 'Gitea', group: 'app', installed: ver.replace(/\+.*$/, ''), available: '',
+  // Forgejo 7+ reports "<forgejo>+gitea-<compatible gitea>" (e.g. 11.0.1+gitea-1.22.0).
+  var forgejo = /forgejo|\+gitea-/i.test(ver);
+  var comp = { id: 'app', name: forgejo ? 'Forgejo' : 'Gitea', group: 'app', installed: ver.replace(/\+.*$/, ''), available: '',
     updateAvailable: false, updatable: false, meta: { note: 'Update the container through the Docker integration.' } };
-  if (!/forgejo/i.test(ver) && setting(ctx, 'releaseCheck', true)) {
+  if (!forgejo && setting(ctx, 'releaseCheck', true)) {
     try {
       var rel = github(ctx, '/repos/go-gitea/gitea/releases/latest');
       if (rel && rel.tag_name) {
@@ -148,7 +150,7 @@ function detect(ctx) {
       }
     } catch (e) { ctx.log('Release check: ' + (e.message || e)); }
   }
-  if (!/forgejo/i.test(ver) && setting(ctx, 'actionsCheck', true)) {
+  if (!forgejo && setting(ctx, 'actionsCheck', true)) {
     var warnings = [], details = {};
     try { actions(ctx, facts, warnings, details); } catch (e) { ctx.log('Actions: ' + (e.message || e)); }
     if (warnings.length) { facts.warnings = warnings; facts.warningDetails = details; }

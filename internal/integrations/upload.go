@@ -3,7 +3,6 @@ package integrations
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -44,7 +43,7 @@ func (c *call) checkURL(raw, what string) *url.URL {
 
 func (c *call) uploadClient(insecure bool) *http.Client {
 	return &http.Client{
-		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure}, Proxy: http.ProxyFromEnvironment},
+		Transport: c.host.transport(insecure),
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
 			if len(via) > 5 || !c.allowedHost(r.URL.Hostname()) {
 				return fmt.Errorf("redirect to %s, which is not allowed", r.URL.Hostname())
