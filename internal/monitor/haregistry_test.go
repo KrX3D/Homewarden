@@ -159,12 +159,12 @@ func TestHARegistryFake(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := NewRunner(st, nil)
-	r.Creds = func(context.Context, int64) (string, string, error) { return "", "tok", nil }
+	r.Creds = func(context.Context, int64, string) (string, string, error) { return "", "tok", nil }
 	res := r.Test(ctx, "haregistry", Config{}, &d.ID)
 	if res.OK || !strings.Contains(res.Msg, "nmap_tracker 40 devices for 1 loaded") {
 		t.Fatalf("got %v %q", res.OK, res.Msg)
 	}
-	r.Creds = func(context.Context, int64) (string, string, error) { return "", "wrong", nil }
+	r.Creds = func(context.Context, int64, string) (string, string, error) { return "", "wrong", nil }
 	if res = r.Test(ctx, "haregistry", Config{}, &d.ID); res.OK || !strings.Contains(res.Msg, "refused") {
 		t.Fatalf("bad token: %v %q", res.OK, res.Msg)
 	}

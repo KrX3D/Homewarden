@@ -219,7 +219,11 @@ func (s *Server) setConnection(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
+	old := d
 	d.Config = cfg
+	if s.denyDeviceSecrets(w, r, old, d) {
+		return
+	}
 	if err := s.Store.UpdateDevice(r.Context(), d); err != nil {
 		internal(w, err)
 		return
@@ -285,6 +289,19 @@ func (s *Server) installKey(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "invalid_credential")
 		return
 	}
+	set := conn.FromDevice(d)
+	set.Method, set.CredentialID, set.User = "ssh", c.ID, in.User
+	if in.Port != 0 {
+		set.Port = in.Port
+	}
+	next := d
+	if next.Config, err = conn.WithSettings(d, set); err != nil {
+		internal(w, err)
+		return
+	}
+	if s.denyDeviceSecrets(w, r, d, next) {
+		return
+	}
 	rule := ""
 	if in.SetupSudo {
 		if integ, ok := s.sw.Registry.Get(d.Kind); ok {
@@ -296,13 +313,8 @@ func (s *Server) installKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Point the device at the key so the next steps just work.
-	set := conn.FromDevice(d)
-	set.Method, set.CredentialID, set.User = "ssh", c.ID, in.User
 	if rule != "" {
 		set.Sudo = true
-	}
-	if in.Port != 0 {
-		set.Port = in.Port
 	}
 	cfg, err := conn.WithSettings(d, set)
 	if err == nil {

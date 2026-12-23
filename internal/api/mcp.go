@@ -197,7 +197,7 @@ func (s *Server) mcpTool(r *http.Request, name string) (any, error) {
 		}
 		return out, nil
 	case "monitors":
-		mons, err := s.Store.Monitors(ctx)
+		mons, err := s.visibleMonitors(r)
 		if err != nil {
 			return nil, err
 		}

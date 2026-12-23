@@ -3,11 +3,11 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"mime"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/KrX3D/Homewarden/internal/auth"
@@ -153,6 +153,30 @@ func (in *targetInput) toTarget() (store.BackupTarget, string) {
 	return store.BackupTarget{Name: in.Name, Type: in.Type, Config: b}, ""
 }
 
+// denyTargetSecret checks the login of an SMB target: a password credential, and
+// credentials.manage unless a stored target already sends it to the same host.
+func (s *Server) denyTargetSecret(w http.ResponseWriter, r *http.Request, in targetInput) bool {
+	if in.Type != "smb" || in.Config.CredentialID == 0 {
+		return false
+	}
+	if !s.credentialIs(r, in.Config.CredentialID, store.CredPassword) {
+		fail(w, http.StatusBadRequest, "invalid_credential")
+		return true
+	}
+	stored, err := s.Store.BackupTargets(r.Context())
+	if err != nil {
+		internal(w, err)
+		return true
+	}
+	for _, t := range stored {
+		var c backup.Config
+		if json.Unmarshal(t.Config, &c) == nil && t.Type == in.Type && c.CredentialID == in.Config.CredentialID && c.Host == in.Config.Host {
+			return false
+		}
+	}
+	return denyCredential(w, r)
+}
+
 func (s *Server) saveTarget(w http.ResponseWriter, r *http.Request) {
 	var in targetInput
 	if !readJSON(w, r, &in) {
@@ -170,6 +194,9 @@ func (s *Server) saveTarget(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		t.ID = id
+	}
+	if s.denyTargetSecret(w, r, in) {
+		return
 	}
 	out, err := s.Store.SaveBackupTarget(r.Context(), t)
 	if err != nil {
@@ -210,6 +237,9 @@ func (s *Server) testTarget(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, code)
 		return
 	}
+	if s.denyTargetSecret(w, r, in) {
+		return
+	}
 	tgt, err := backup.Open(r.Context(), s.Store, s.Vault, t)
 	if err == nil {
 		err = backup.Test(r.Context(), tgt)
@@ -233,22 +263,19 @@ func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
+	if ids := s.visibleDeviceIDs(r); ids != nil {
+		b = slices.DeleteFunc(b, func(x store.Backup) bool { return !ids[x.DeviceID] })
+	}
 	writeJSON(w, http.StatusOK, b)
 }
 
 func (s *Server) downloadBackup(w http.ResponseWriter, r *http.Request) {
-	id, err := PathID(r)
-	if err != nil {
-		fail(w, http.StatusBadRequest, "bad_request")
+	b, ok := s.loadBackup(w, r)
+	if !ok {
 		return
 	}
-	b, err := s.Store.Backup(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && b.TargetID == nil) {
+	if b.TargetID == nil {
 		fail(w, http.StatusNotFound, "not_found")
-		return
-	}
-	if err != nil {
-		internal(w, err)
 		return
 	}
 	t, err := s.Store.BackupTarget(r.Context(), *b.TargetID)
@@ -370,14 +397,8 @@ func (s *Server) setGuards(w http.ResponseWriter, r *http.Request) {
 // restoreBackup puts a stored backup back onto a device: the one it came from, or a
 // replacement ({"deviceId": n}).
 func (s *Server) restoreBackup(w http.ResponseWriter, r *http.Request) {
-	id, err := PathID(r)
-	if err != nil {
-		fail(w, http.StatusBadRequest, "bad_request")
-		return
-	}
-	b, err := s.Store.Backup(r.Context(), id)
-	if err != nil {
-		fail(w, http.StatusNotFound, "not_found")
+	b, ok := s.loadBackup(w, r)
+	if !ok {
 		return
 	}
 	var in struct {
@@ -391,7 +412,7 @@ func (s *Server) restoreBackup(w http.ResponseWriter, r *http.Request) {
 		in.DeviceID = b.DeviceID
 	}
 	d, err := s.Store.Device(r.Context(), in.DeviceID)
-	if err != nil {
+	if err != nil || !PrincipalFrom(r).SeesDevice(d) {
 		fail(w, http.StatusNotFound, "not_found")
 		return
 	}

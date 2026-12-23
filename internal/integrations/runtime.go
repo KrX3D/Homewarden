@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -383,6 +384,15 @@ func (c *call) secret(key string) map[string]any {
 	cred, err := c.host.St.Credential(c.ctx, id)
 	if err != nil {
 		c.throw("credential %d: %v", id, err)
+	}
+	// The form only offers these types; a config written past it must not get others.
+	// SSH keys are for connections and never reach a script unless the manifest says so.
+	types := def.CredentialTypes
+	if len(types) == 0 {
+		types = []string{store.CredToken, store.CredPassword}
+	}
+	if !slices.Contains(types, cred.Type) {
+		c.throw("credential %q has the wrong type for %q: %s", cred.Name, key, cred.Type)
 	}
 	sec, err := c.host.Vault.DecryptString(cred.Secret)
 	if err != nil {

@@ -165,6 +165,7 @@ function ConnectionCard({ device }: { device: Device }) {
   const lang = useLang();
   const { can } = useSession();
   const manage = can('devices.manage');
+  const pickCred = can('credentials.manage');
   const initial: ConnectionSettings = { method: 'ssh', port: 22, sudo: false, ...((device.config as { connection?: ConnectionSettings }).connection ?? {}) };
   const [set, setSet] = useState<ConnectionSettings>(initial);
   const [creds, setCreds] = useState<Credential[]>([]);
@@ -229,12 +230,12 @@ function ConnectionCard({ device }: { device: Device }) {
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <label className="field" style={{ flex: '2 1 200px' }}>
               {t('conn.credential')}
-              <select id="conn-cred" value={set.credentialId ?? ''} onChange={(e) => setSet({ ...set, credentialId: e.target.value ? Number(e.target.value) : undefined })}>
+              <select id="conn-cred" disabled={!pickCred} title={pickCred ? undefined : t('error.credential_permission')} value={set.credentialId ?? ''} onChange={(e) => setSet({ ...set, credentialId: e.target.value ? Number(e.target.value) : undefined })}>
                 <option value="">{inheritedCred ? t('integ.useDefault', { v: creds.find((c) => c.id === inheritedCred)?.name ?? '#' + inheritedCred }) : t('conn.pickCredential')}</option>
                 {creds.filter((c) => c.type !== 'token').map((c) => <option key={c.id} value={c.id}>{c.name} ({t('credType.' + c.type)})</option>)}
               </select>
             </label>
-            {can('credentials.manage') && <button id="conn-cred-new" className="btn ghost" type="button" onClick={() => setCreating(true)}><IconPlus />{t('conn.newCredential')}</button>}
+            {pickCred && <button id="conn-cred-new" className="btn ghost" type="button" onClick={() => setCreating(true)}><IconPlus />{t('conn.newCredential')}</button>}
             <label className="field" style={{ flex: '1 1 120px' }}>
               {t('conn.user')}
               <input id="conn-user" type="text" disabled={inh} value={inh ? dc.user ?? '' : set.user ?? ''} placeholder={(!set.credentialId && def?.connection?.user) || creds.find((c) => c.id === (set.credentialId ?? inheritedCred))?.username || 'pi'} onChange={(e) => setSet({ ...set, user: e.target.value })} />
@@ -252,7 +253,7 @@ function ConnectionCard({ device }: { device: Device }) {
           <div className="row">
             <button className="btn" type="submit" disabled={save.busy}>{t('common.save')}</button>
             <button className="btn ghost" type="button" onClick={runTest} disabled={test.busy || !configured}>{test.busy ? t('conn.testing') : t('conn.test')}</button>
-            <button className="btn subtle" type="button" onClick={() => setInstalling(true)}><IconKey />{t('conn.installKey')}</button>
+            {pickCred && <button className="btn subtle" type="button" onClick={() => setInstalling(true)}><IconKey />{t('conn.installKey')}</button>}
           </div>
         </form>
       ) : (

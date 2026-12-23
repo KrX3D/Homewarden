@@ -288,6 +288,7 @@ function MonitorModal({ monitor, monitors, onClose, onSaved }: { monitor: Monito
   const [serverText, setServerText] = useState((monitor?.config.servers ?? []).join(', '));
   const [creds, setCreds] = useState<Credential[]>([]);
   const [newCred, setNewCred] = useState(false);
+  const pickCred = useSession().can('credentials.manage');
   useEffect(() => { if (SERVICE.includes(type)) get<Credential[]>('/api/credentials').then(setCreds).catch(() => {}); }, [type]);
   const [advOpen] = useState(() => { const c = monitor?.config; return !!(c && (c.retries || c.retryInterval || c.resendEvery || c.upsideDown)); });
   const [interval, setInterval] = useState(monitor?.interval ?? 60);
@@ -397,12 +398,12 @@ function MonitorModal({ monitor, monitors, onClose, onSaved }: { monitor: Monito
             </div>
             <div className="row" style={{ alignItems: 'flex-end' }}>
               <label className="field" style={{ flex: '1 1 220px' }}>{t('mon.login')}
-                <select id="mon-cred" value={cfg.credentialId ?? ''} onChange={(e) => set('credentialId', e.target.value ? Number(e.target.value) : undefined)}>
+                <select id="mon-cred" disabled={!pickCred} title={pickCred ? undefined : t('error.credential_permission')} value={cfg.credentialId ?? ''} onChange={(e) => set('credentialId', e.target.value ? Number(e.target.value) : undefined)}>
                   <option value="">{t('mon.noLogin')}</option>
                   {creds.filter((c) => c.type === 'password').map((c) => <option key={c.id} value={c.id}>{c.name}{c.username ? ` (${c.username})` : ''}</option>)}
                 </select>
               </label>
-              <button type="button" className="btn ghost" onClick={() => setNewCred(true)}><IconPlus />{t('mon.newLogin')}</button>
+              {pickCred && <button type="button" className="btn ghost" onClick={() => setNewCred(true)}><IconPlus />{t('mon.newLogin')}</button>}
             </div>
             {type === 'mqtt' && (
               <div className="row">

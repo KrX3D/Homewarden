@@ -111,6 +111,9 @@ func (s *Server) putGitHub(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusBadRequest, "invalid_credential")
 			return
 		}
+		if denyCredential(w, r) {
+			return
+		}
 	}
 	b, _ := json.Marshal(g)
 	if err := s.Store.SetSetting(r.Context(), "github", string(b)); err != nil {
@@ -383,6 +386,14 @@ func (s *Server) putIntegrationDefaults(w http.ResponseWriter, r *http.Request) 
 			out.Connection["sudo"] = sudo
 		}
 	}
+	cur, err := s.Store.IntegrationDefaults(r.Context(), id)
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	if s.secretsMove(defaultsDevice(id, cur), defaultsDevice(id, out)) && denyCredential(w, r) {
+		return
+	}
 	if err := s.Store.SetIntegrationDefaults(r.Context(), id, out); err != nil {
 		internal(w, err)
 		return
@@ -417,12 +428,16 @@ func (s *Server) setDeviceIntegration(w http.ResponseWriter, r *http.Request) {
 			d.Presence = *integ.Presence
 		}
 	}
+	old := d
 	cfg := map[string]json.RawMessage{}
 	_ = json.Unmarshal(d.Config, &cfg)
 	sb, _ := json.Marshal(in.Settings)
 	cfg["settings"] = sb
 	b, _ := json.Marshal(cfg)
 	d.Kind, d.Config = in.Kind, b
+	if s.denyDeviceSecrets(w, r, old, d) {
+		return
+	}
 	if err := s.Store.UpdateDevice(r.Context(), d); err != nil {
 		internal(w, err)
 		return
@@ -625,11 +640,13 @@ func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, js)
 }
 
-func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
+// loadJob loads the job of the path, 404 when its device is hidden. Jobs without a
+// device are only for roles that see all devices.
+func (s *Server) loadJob(w http.ResponseWriter, r *http.Request) (store.Job, bool) {
 	id, err := PathID(r)
 	if err != nil {
 		fail(w, http.StatusBadRequest, "bad_request")
-		return
+		return store.Job{}, false
 	}
 	j, err := s.Store.Job(r.Context(), id)
 	if ids := s.visibleDeviceIDs(r); err == nil && ids != nil && (j.DeviceID == nil || !ids[*j.DeviceID]) {
@@ -637,22 +654,25 @@ func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, store.ErrNotFound) {
 		fail(w, http.StatusNotFound, "not_found")
-		return
+		return j, false
 	}
 	if err != nil {
 		internal(w, err)
-		return
+		return j, false
 	}
-	writeJSON(w, http.StatusOK, j)
+	return j, true
+}
+
+func (s *Server) getJob(w http.ResponseWriter, r *http.Request) {
+	if j, ok := s.loadJob(w, r); ok {
+		writeJSON(w, http.StatusOK, j)
+	}
 }
 
 func (s *Server) cancelJob(w http.ResponseWriter, r *http.Request) {
-	id, err := PathID(r)
-	if err != nil {
-		fail(w, http.StatusBadRequest, "bad_request")
-		return
+	if j, ok := s.loadJob(w, r); ok {
+		writeJSON(w, http.StatusOK, map[string]bool{"cancelled": s.sw.Runner.Cancel(j.ID)})
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"cancelled": s.sw.Runner.Cancel(id)})
 }
 
 func (s *Server) deviceMetrics(w http.ResponseWriter, r *http.Request) {

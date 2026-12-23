@@ -51,7 +51,7 @@ func TestHAResult(t *testing.T) {
 }
 
 func TestHATargetFromDevice(t *testing.T) {
-	creds := func(_ context.Context, id int64) (string, string, error) { return "", "tok", nil }
+	creds := func(_ context.Context, id int64, _ string) (string, string, error) { return "", "tok", nil }
 	d := store.Device{Host: "192.168.90.50", Config: json.RawMessage(`{"settings":{"token":7,"https":true,"port":8443}}`)}
 	tg, err := haTargetFromDevice(context.Background(), d, creds)
 	if err != nil || tg.base != "https://192.168.90.50:8443" || tg.token != "tok" {
@@ -90,12 +90,12 @@ func TestHACheckFake(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := NewRunner(st, nil)
-	r.Creds = func(context.Context, int64) (string, string, error) { return "", "tok", nil }
+	r.Creds = func(context.Context, int64, string) (string, string, error) { return "", "tok", nil }
 	res := r.Test(ctx, "ha", Config{Entities: []string{"sensor.bitshake_power"}}, &d.ID)
 	if res.OK || !strings.Contains(res.Msg, "unavailable for 8 d") {
 		t.Fatalf("got %v %q", res.OK, res.Msg)
 	}
-	r.Creds = func(context.Context, int64) (string, string, error) { return "", "wrong", nil }
+	r.Creds = func(context.Context, int64, string) (string, string, error) { return "", "wrong", nil }
 	if res = r.Test(ctx, "ha", Config{Entities: []string{"x"}}, &d.ID); res.OK || !strings.Contains(res.Msg, "refused") {
 		t.Fatalf("bad token: %v %q", res.OK, res.Msg)
 	}

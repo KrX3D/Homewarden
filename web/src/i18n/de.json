@@ -29,6 +29,8 @@
  "error.username_taken": "Dieser Benutzername ist bereits vergeben.",
  "error.invalid_role": "Wähle eine Rolle.",
  "error.last_admin": "Das ist der letzte Admin. Mache zuerst einen anderen Benutzer zum Admin.",
+ "error.credential_permission": "Deine Rolle darf nicht bestimmen, wo gespeicherte Zugangsdaten verwendet werden. Frage jemanden mit der Berechtigung „Zugangsdaten verwalten“.",
+ "error.role_too_high": "Du kannst nicht mehr Rechte vergeben oder verwalten, als deine eigene Rolle hat.",
  "error.cannot_delete_self": "Du kannst dein eigenes Konto nicht löschen.",
  "error.role_name_taken": "Eine Rolle mit diesem Namen gibt es bereits.",
  "error.role_builtin": "Eingebaute Rollen können nicht geändert werden.",
