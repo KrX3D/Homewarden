@@ -99,7 +99,7 @@ func (m *MQTT) Reload(ctx context.Context) {
 		SetAutoReconnect(true).SetConnectRetry(true).SetConnectRetryInterval(10*time.Second).
 		SetWill(cfg.BaseTopic+"/status", "offline", 1, true)
 	if cfg.CredentialID != 0 {
-		if c, err := m.St.Credential(ctx, cfg.CredentialID); err == nil {
+		if c, err := m.St.Credential(ctx, cfg.CredentialID); err == nil && c.Type == store.CredPassword {
 			if pw, err := m.Vault.DecryptString(c.Secret); err == nil {
 				opts.SetUsername(c.Username).SetPassword(pw)
 			}

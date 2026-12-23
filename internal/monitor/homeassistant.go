@@ -58,7 +58,7 @@ func (r *Runner) haTargetFor(ctx context.Context, deviceID *int64) (haTarget, er
 	return haTargetFromDevice(ctx, r.St.WithDefaults(ctx, d), r.Creds)
 }
 
-func haTargetFromDevice(ctx context.Context, d store.Device, creds func(context.Context, int64) (string, string, error)) (haTarget, error) {
+func haTargetFromDevice(ctx context.Context, d store.Device, creds CredsFunc) (haTarget, error) {
 	set := integrations.Settings(d)
 	t := haTarget{}
 	t.insecure, _ = set["insecure"].(bool)
@@ -85,7 +85,7 @@ func haTargetFromDevice(ctx context.Context, d store.Device, creds func(context.
 	if id == 0 || creds == nil {
 		return t, fmt.Errorf("no access token: set one in Integrations, Home Assistant, Set up")
 	}
-	_, tok, err := creds(ctx, id)
+	_, tok, err := creds(ctx, id, store.CredToken)
 	if err != nil {
 		return t, fmt.Errorf("access token: %v", err)
 	}

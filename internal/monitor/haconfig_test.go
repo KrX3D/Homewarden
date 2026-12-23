@@ -188,7 +188,7 @@ func TestHAConfigFake(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := NewRunner(st, nil)
-	r.Creds = func(context.Context, int64) (string, string, error) { return "", "tok", nil }
+	r.Creds = func(context.Context, int64, string) (string, string, error) { return "", "tok", nil }
 	res := r.Test(ctx, "haconfig", Config{}, &d.ID)
 	want := "2 broken: dashboard Server/Disks: sensor.krx_unraid_cpu; resource /hacsfiles/bar-card/bar-card.js not found"
 	if res.OK || res.Msg != want {

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -41,14 +42,18 @@ type monitorView struct {
 }
 
 func (s *Server) listMonitors(w http.ResponseWriter, r *http.Request) {
-	mons, err := s.Store.Monitors(r.Context())
+	mons, err := s.visibleMonitors(r)
 	if err != nil {
 		internal(w, err)
 		return
 	}
+	manage := PrincipalFrom(r).Can(auth.PermDevicesManage)
 	now := time.Now()
 	out := []monitorView{}
 	for _, m := range mons {
+		if !manage {
+			m.PushToken = "" // knowing it is enough to report a fake state
+		}
 		u1, _ := s.Store.MonitorUptime(r.Context(), m.ID, now.Add(-24*time.Hour).Unix())
 		u30, _ := s.Store.MonitorUptime(r.Context(), m.ID, now.AddDate(0, 0, -30).Unix())
 		out = append(out, monitorView{m, u1, u30})
@@ -132,6 +137,36 @@ func (in *monitorIn) validate() string {
 	return ""
 }
 
+// denyMonitor checks what a monitor to save or test points at: its device must be
+// visible, its login a password credential, and sending that login to a new place needs
+// credentials.manage.
+func (s *Server) denyMonitor(w http.ResponseWriter, r *http.Request, in monitorIn) bool {
+	if !s.seesDeviceID(r, in.DeviceID) {
+		fail(w, http.StatusNotFound, "not_found")
+		return true
+	}
+	if in.Config.CredentialID == 0 {
+		return false
+	}
+	if !s.credentialIs(r, in.Config.CredentialID, store.CredPassword) {
+		fail(w, http.StatusBadRequest, "invalid_credential")
+		return true
+	}
+	mons, err := s.visibleMonitors(r)
+	if err != nil {
+		internal(w, err)
+		return true
+	}
+	for _, m := range mons {
+		var c monitor.Config
+		if json.Unmarshal(m.Config, &c) == nil && m.Type == in.Type && c.CredentialID == in.Config.CredentialID &&
+			c.Host == in.Config.Host && c.Port == in.Config.Port && c.TLS == in.Config.TLS && c.Insecure == in.Config.Insecure {
+			return false
+		}
+	}
+	return denyCredential(w, r)
+}
+
 func newPushToken() string {
 	b := make([]byte, 12)
 	rand.Read(b)
@@ -150,12 +185,14 @@ func (s *Server) saveMonitor(w http.ResponseWriter, r *http.Request) {
 	cfg, _ := json.Marshal(in.Config)
 	m := store.Monitor{Name: in.Name, Type: in.Type, Config: cfg, DeviceID: in.DeviceID, ParentID: in.ParentID, Interval: in.Interval, Enabled: in.Enabled, Public: in.Public}
 	if r.Method == http.MethodPut {
-		id, err := PathID(r)
-		if err != nil {
-			fail(w, http.StatusBadRequest, "bad_request")
+		cur, ok := s.loadMonitor(w, r)
+		if !ok {
 			return
 		}
-		m.ID = id
+		m.ID = cur.ID
+	}
+	if s.denyMonitor(w, r, in) {
+		return
 	}
 	if in.ParentID != nil && s.parentLoop(r, m.ID, *in.ParentID) {
 		fail(w, http.StatusBadRequest, "monitor_parent_loop")
@@ -190,12 +227,11 @@ func (s *Server) parentLoop(r *http.Request, id, parent int64) bool {
 }
 
 func (s *Server) deleteMonitor(w http.ResponseWriter, r *http.Request) {
-	id, err := PathID(r)
-	if err != nil {
-		fail(w, http.StatusBadRequest, "bad_request")
+	m, ok := s.loadMonitor(w, r)
+	if !ok {
 		return
 	}
-	if err := s.Store.DeleteMonitor(r.Context(), id); err != nil {
+	if err := s.Store.DeleteMonitor(r.Context(), m.ID); err != nil {
 		internal(w, err)
 		return
 	}
@@ -203,16 +239,15 @@ func (s *Server) deleteMonitor(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) monitorResults(w http.ResponseWriter, r *http.Request) {
-	id, err := PathID(r)
-	if err != nil {
-		fail(w, http.StatusBadRequest, "bad_request")
+	m, ok := s.loadMonitor(w, r)
+	if !ok {
 		return
 	}
 	hours, _ := strconv.Atoi(r.URL.Query().Get("hours"))
 	if hours <= 0 || hours > 24*30 {
 		hours = 24
 	}
-	res, err := s.Store.MonitorResults(r.Context(), id, time.Now().Add(-time.Duration(hours)*time.Hour).Unix())
+	res, err := s.Store.MonitorResults(r.Context(), m.ID, time.Now().Add(-time.Duration(hours)*time.Hour).Unix())
 	if err != nil {
 		internal(w, err)
 		return
@@ -227,6 +262,9 @@ func (s *Server) testMonitor(w http.ResponseWriter, r *http.Request) {
 	}
 	if code := in.validate(); code != "" || in.Type == "push" {
 		fail(w, http.StatusBadRequest, "monitor_incomplete")
+		return
+	}
+	if s.denyMonitor(w, r, in) {
 		return
 	}
 	res := s.monitors.Test(r.Context(), in.Type, in.Config, in.DeviceID)
@@ -257,6 +295,9 @@ func (s *Server) listMaintenance(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
+	if ids := s.visibleDeviceIDs(r); ids != nil {
+		list = slices.DeleteFunc(list, func(m store.Maintenance) bool { return m.DeviceID != nil && !ids[*m.DeviceID] })
+	}
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -268,6 +309,10 @@ func (s *Server) addMaintenance(w http.ResponseWriter, r *http.Request) {
 	in.Title = strings.TrimSpace(in.Title)
 	if in.Title == "" || in.Ends <= in.Starts {
 		fail(w, http.StatusBadRequest, "invalid_window")
+		return
+	}
+	if !s.seesDeviceID(r, in.DeviceID) {
+		fail(w, http.StatusNotFound, "not_found")
 		return
 	}
 	if err := s.Store.AddMaintenance(r.Context(), in); err != nil {
@@ -282,6 +327,17 @@ func (s *Server) deleteMaintenance(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, http.StatusBadRequest, "bad_request")
 		return
+	}
+	list, err := s.Store.MaintenanceWindows(r.Context())
+	if err != nil {
+		internal(w, err)
+		return
+	}
+	for _, m := range list {
+		if m.ID == id && !s.seesDeviceID(r, m.DeviceID) {
+			fail(w, http.StatusNotFound, "not_found")
+			return
+		}
 	}
 	if err := s.Store.DeleteMaintenance(r.Context(), id); err != nil {
 		internal(w, err)

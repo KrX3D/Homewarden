@@ -3,6 +3,7 @@ package monitor
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -10,14 +11,35 @@ import (
 	"github.com/KrX3D/Homewarden/internal/events"
 	"github.com/KrX3D/Homewarden/internal/integrations"
 	"github.com/KrX3D/Homewarden/internal/store"
+	"github.com/KrX3D/Homewarden/internal/vault"
 )
+
+// CredsFunc looks up a credential of a type (store.CredPassword, store.CredToken).
+type CredsFunc func(ctx context.Context, id int64, typ string) (user, secret string, err error)
+
+// VaultCreds reads credentials from the vault. Any other type than the asked one is an
+// error, so a monitor cannot be used to send an SSH key somewhere.
+func VaultCreds(st *store.Store, v *vault.Vault) CredsFunc {
+	return func(ctx context.Context, id int64, typ string) (string, string, error) {
+		c, err := st.Credential(ctx, id)
+		if err != nil {
+			return "", "", err
+		}
+		if c.Type != typ {
+			return "", "", fmt.Errorf("credential %q is a %s, not a %s", c.Name, c.Type, typ)
+		}
+		secret, err := v.DecryptString(c.Secret)
+		return c.Username, secret, err
+	}
+}
 
 // Runner checks monitors on their intervals.
 type Runner struct {
 	St     *store.Store
 	Events *events.Broker
-	// Creds returns user and password of a password credential (set by main).
-	Creds func(ctx context.Context, id int64) (user, pass string, err error)
+	// Creds returns user and secret of a credential, which must have the given type
+	// (set by main, see VaultCreds).
+	Creds CredsFunc
 	// Exec runs a shell command on a device over SSH or its agent (set by main); the
 	// error carries stderr when the command fails.
 	Exec func(ctx context.Context, deviceID int64, cmd string, timeout time.Duration) (string, error)
@@ -150,6 +172,12 @@ func (r *Runner) check(ctx context.Context, m store.Monitor, t *track, parent *s
 // Test runs one check the way the runner does (container endpoint from the device,
 // upside down applied), without storing anything.
 func (r *Runner) Test(ctx context.Context, typ string, cfg Config, deviceID *int64) Result {
+	if cfg.CredentialID != 0 && r.Creds != nil {
+		var err error
+		if cfg.user, cfg.pass, err = r.Creds(ctx, cfg.CredentialID, store.CredPassword); err != nil {
+			return Result{Msg: "login: " + err.Error()}
+		}
+	}
 	r.resolve(ctx, typ, &cfg, deviceID)
 	var res Result
 	if RemoteType(typ) {
@@ -198,9 +226,6 @@ func (r *Runner) freshness(ctx context.Context, typ string, cfg Config, deviceID
 // gives its endpoint, a container below a Docker host gives the host's endpoint and
 // its own name.
 func (r *Runner) resolve(ctx context.Context, typ string, cfg *Config, deviceID *int64) {
-	if cfg.CredentialID != 0 && r.Creds != nil {
-		cfg.user, cfg.pass, _ = r.Creds(ctx, cfg.CredentialID)
-	}
 	if typ != "container" || deviceID == nil || cfg.Endpoint != "" && cfg.Container != "" {
 		return
 	}

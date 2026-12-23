@@ -29,6 +29,8 @@
  "error.username_taken": "This username is already taken.",
  "error.invalid_role": "Pick a role.",
  "error.last_admin": "This is the last admin. Make another user an admin first.",
+ "error.credential_permission": "Your role may not decide where stored credentials are used. Ask someone with the permission “Manage credentials”.",
+ "error.role_too_high": "You cannot give or manage more rights than your own role has.",
  "error.cannot_delete_self": "You cannot delete your own account.",
  "error.role_name_taken": "A role with this name already exists.",
  "error.role_builtin": "Built-in roles cannot be changed.",

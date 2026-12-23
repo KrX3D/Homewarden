@@ -80,6 +80,7 @@ export function SettingField({ s, value, onChange, creds, inherited, idPrefix = 
 }) {
   const lang = useLang();
   const t = useT();
+  const pickCred = useSession().can('credentials.manage');
   const id = idPrefix + s.key;
   const help = tx(s.help, lang);
   const hasInherited = !unset(inherited);
@@ -118,7 +119,7 @@ export function SettingField({ s, value, onChange, creds, inherited, idPrefix = 
           {s.options?.map((o) => <option key={o.value} value={o.value}>{tx(o.label, lang)}</option>)}
         </select>
       ) : s.type === 'credential' ? (
-        <select id={id} value={String(value ?? '')} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}>
+        <select id={id} disabled={!pickCred} title={pickCred ? undefined : t('error.credential_permission')} value={String(value ?? '')} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}>
           {defaultOpt ?? <option value="">{t('conn.pickCredential')}</option>}
           {creds.filter((c) => !s.credentialTypes?.length || s.credentialTypes.includes(c.type)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>

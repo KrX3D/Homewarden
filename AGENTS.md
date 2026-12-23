@@ -732,7 +732,7 @@ Compound lines are rejected (`conn.Sudo`); use one `ssh.exec` per command.
 - Service monitors (internal/monitor/services.go): `mqtt` (connect; with `topic` wait
   for a message that contains `keyword`), `postgres`/`mysql` (SELECT 1), `redis` (AUTH +
   PING over RESP). Login = password credential `credentialId`, decrypted by
-  `Runner.Creds` (set in main), never stored in the monitor; monitors count in the
+  `Runner.Creds` (`VaultCreds`, set in main), never stored in the monitor; monitors count in the
   credential's "used by". `TestServiceChecks` runs against real containers when
   HW_SERVICES_HOST is set.
 - Freshness monitors (internal/monitor/freshness.go), run through `Runner.Exec` (main:
@@ -811,7 +811,27 @@ Compound lines are rejected (`conn.Sudo`); use one `ssh.exec` per command.
   group->role map applied on every login, optional auto-create, local login always
   stays. Redirect URI `/api/auth/oidc/callback` (honours X-Forwarded-Proto/Host).
 - Roles may be limited to device groups (`roles.device_groups`, empty = all).
-  `Principal.SeesDevice`; enforced in loadDevice (404), device lists, updates, jobs.
+  `Principal.SeesDevice`; enforced in loadDevice (404), device lists, updates, jobs
+  (also cancel), backups (list, download, restore: source and target), monitors,
+  maintenance windows and MCP. New rows that belong to a device use `loadMonitor`,
+  `loadBackup`, `loadJob`, `seesDeviceID` or `visibleDeviceIDs`. Monitors and windows
+  without a device are visible to every role. `/api/events` is not filtered yet.
+- Where secrets go (`internal/api/access.go`): choosing a credential, or changing where
+  one is sent (host, kind, port, https/insecure, any text setting), needs
+  `credentials.manage`, else 403 `credential_permission`. Applies to devices
+  (`denyDeviceSecrets`, with the integration defaults merged: switching a device to an
+  integration with shared credentials counts), monitors, integration setups, backup
+  targets, MQTT and GitHub. Edits that leave the secret where it is stay allowed. New
+  routes that store a credentialId must use these helpers.
+- Credential types are checked when used too: `ctx.secret()` only returns the manifest's
+  `credentialTypes` (default token, password; never ssh_key), `Runner.Creds` (built by
+  `monitor.VaultCreds`) takes the wanted type (password for logins, token for HA).
+- `users.manage` cannot raise rights: roles can only be given, edited or deleted, and
+  users only edited (password, 2FA, delete), when the caller has every permission and
+  device group of that role (`Principal.canGrant`, else 403 `role_too_high`).
+- Monitor `pushToken` is only sent to roles with `devices.manage`.
+- Deliberately open: `devices.manage` may write SSH guard commands, which run as root on
+  agent devices. `integrations.manage` can install scripts, so it is trusted with secrets.
 - MAC vendors: `internal/oui` reads Wireshark's manuf list, downloaded in the Dockerfile
   to `/usr/local/share/homewarden/manuf` (download failure is tolerated). Device JSON
   gets `vendor` computed from `mac`. MACs come from UniFi discovery (`mac` in

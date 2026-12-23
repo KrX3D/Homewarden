@@ -108,14 +108,7 @@ func main() {
 	srv.AttachNotify(notifier)
 
 	monRunner := monitor.NewRunner(st, broker)
-	monRunner.Creds = func(ctx context.Context, id int64) (string, string, error) {
-		c, err := st.Credential(ctx, id)
-		if err != nil {
-			return "", "", err
-		}
-		pass, err := v.DecryptString(c.Secret)
-		return c.Username, pass, err
-	}
+	monRunner.Creds = monitor.VaultCreds(st, v)
 	monRunner.Exec = func(ctx context.Context, deviceID int64, cmd string, timeout time.Duration) (string, error) {
 		d, err := st.Device(ctx, deviceID)
 		if err != nil {

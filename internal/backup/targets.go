@@ -163,6 +163,9 @@ func openSMB(ctx context.Context, st *store.Store, v *vault.Vault, c Config) (Ta
 		if err != nil {
 			return nil, fmt.Errorf("credential: %w", err)
 		}
+		if cred.Type != store.CredPassword {
+			return nil, errors.New("the SMB login must be a password credential")
+		}
 		pass, err = v.DecryptString(cred.Secret)
 		if err != nil {
 			return nil, err

@@ -8,6 +8,7 @@ import (
 	"github.com/KrX3D/Homewarden/internal/auth"
 	"github.com/KrX3D/Homewarden/internal/automation"
 	"github.com/KrX3D/Homewarden/internal/jobs"
+	"github.com/KrX3D/Homewarden/internal/store"
 	"github.com/KrX3D/Homewarden/internal/wol"
 )
 
@@ -186,6 +187,16 @@ func (s *Server) putMQTT(w http.ResponseWriter, r *http.Request) {
 	in.BaseTopic = strings.Trim(strings.TrimSpace(in.BaseTopic), "/")
 	if in.BaseTopic == "" {
 		in.BaseTopic = "homewarden"
+	}
+	if in.CredentialID != 0 {
+		if !s.credentialIs(r, in.CredentialID, store.CredPassword) {
+			fail(w, http.StatusBadRequest, "invalid_credential")
+			return
+		}
+		cur := automation.LoadSettings(r.Context(), s.Store)
+		if (cur.CredentialID != in.CredentialID || cur.Broker != in.Broker) && denyCredential(w, r) {
+			return
+		}
 	}
 	b, _ := json.Marshal(in)
 	if err := s.Store.SetSetting(r.Context(), "mqtt", string(b)); err != nil {

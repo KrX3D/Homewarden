@@ -31,8 +31,12 @@ func (s *Server) createUser(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "invalid_username")
 		return
 	}
-	if _, err := s.Store.Role(r.Context(), in.RoleID); err != nil {
+	role, err := s.Store.Role(r.Context(), in.RoleID)
+	if err != nil {
 		fail(w, http.StatusBadRequest, "invalid_role")
+		return
+	}
+	if denyRole(w, r, role) {
 		return
 	}
 	if _, err := s.Store.UserByName(r.Context(), in.Username); err == nil {
@@ -76,18 +80,8 @@ func (s *Server) wouldRemoveLastAdmin(r *http.Request, u store.User, newRoleID i
 }
 
 func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
-	id, err := PathID(r)
-	if err != nil {
-		fail(w, http.StatusBadRequest, "bad_request")
-		return
-	}
-	u, err := s.Store.User(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) {
-		fail(w, http.StatusNotFound, "not_found")
-		return
-	}
-	if err != nil {
-		internal(w, err)
+	u, ok := s.loadManagedUser(w, r)
+	if !ok {
 		return
 	}
 	var in struct {
@@ -112,8 +106,12 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if in.RoleID != nil {
-		if _, err := s.Store.Role(r.Context(), *in.RoleID); err != nil {
+		role, err := s.Store.Role(r.Context(), *in.RoleID)
+		if err != nil {
 			fail(w, http.StatusBadRequest, "invalid_role")
+			return
+		}
+		if denyRole(w, r, role) {
 			return
 		}
 		next.RoleID = *in.RoleID
@@ -158,22 +156,12 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
-	id, err := PathID(r)
-	if err != nil {
-		fail(w, http.StatusBadRequest, "bad_request")
+	u, ok := s.loadManagedUser(w, r)
+	if !ok {
 		return
 	}
-	if id == PrincipalFrom(r).User.ID {
+	if u.ID == PrincipalFrom(r).User.ID {
 		fail(w, http.StatusConflict, "cannot_delete_self")
-		return
-	}
-	u, err := s.Store.User(r.Context(), id)
-	if errors.Is(err, store.ErrNotFound) {
-		fail(w, http.StatusNotFound, "not_found")
-		return
-	}
-	if err != nil {
-		internal(w, err)
 		return
 	}
 	last, err := s.wouldRemoveLastAdmin(r, u, 0, true)
@@ -185,7 +173,7 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusConflict, "last_admin")
 		return
 	}
-	if err := s.Store.DeleteUser(r.Context(), id); err != nil {
+	if err := s.Store.DeleteUser(r.Context(), u.ID); err != nil {
 		internal(w, err)
 		return
 	}
@@ -193,12 +181,11 @@ func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) resetUserTOTP(w http.ResponseWriter, r *http.Request) {
-	id, err := PathID(r)
-	if err != nil {
-		fail(w, http.StatusBadRequest, "bad_request")
+	u, ok := s.loadManagedUser(w, r)
+	if !ok {
 		return
 	}
-	if err := s.Store.SetTOTP(r.Context(), id, "", false); err != nil {
+	if err := s.Store.SetTOTP(r.Context(), u.ID, "", false); err != nil {
 		internal(w, err)
 		return
 	}
@@ -246,6 +233,9 @@ func (s *Server) createRole(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad_request")
 		return
 	}
+	if denyRole(w, r, store.Role{Permissions: perms, Groups: in.Groups}) {
+		return
+	}
 	if _, err := s.Store.RoleByName(r.Context(), in.Name); err == nil {
 		fail(w, http.StatusConflict, "role_name_taken")
 		return
@@ -287,6 +277,9 @@ func (s *Server) updateRole(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad_request")
 		return
 	}
+	if denyRole(w, r, role) || denyRole(w, r, store.Role{Permissions: perms, Groups: in.Groups}) {
+		return
+	}
 	if other, err := s.Store.RoleByName(r.Context(), in.Name); err == nil && other.ID != id {
 		fail(w, http.StatusConflict, "role_name_taken")
 		return
@@ -312,6 +305,9 @@ func (s *Server) deleteRole(w http.ResponseWriter, r *http.Request) {
 	}
 	if role.Builtin {
 		fail(w, http.StatusConflict, "role_builtin")
+		return
+	}
+	if denyRole(w, r, role) {
 		return
 	}
 	used, err := s.Store.RoleInUse(r.Context(), id)

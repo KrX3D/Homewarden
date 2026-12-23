@@ -114,10 +114,14 @@ func (s *Server) createDevice(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, code)
 		return
 	}
-	d, err := s.Store.CreateDevice(r.Context(), store.Device{
+	next := store.Device{
 		Name: in.Name, Kind: in.Kind, Host: in.Host, MAC: in.MAC, ParentID: in.ParentID, GroupName: in.GroupName,
 		Presence: in.Presence, Config: in.Config, Notes: in.Notes,
-	})
+	}
+	if s.denyDeviceSecrets(w, r, store.Device{}, next) {
+		return
+	}
+	d, err := s.Store.CreateDevice(r.Context(), next)
 	if err != nil {
 		internal(w, err)
 		return
@@ -169,12 +173,16 @@ func (s *Server) updateDevice(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "invalid_parent")
 		return
 	}
+	old := d
 	d.Name, d.Host, d.MAC, d.ParentID, d.GroupName, d.Presence, d.Notes = in.Name, in.Host, in.MAC, in.ParentID, in.GroupName, in.Presence, in.Notes
 	if in.Kind != "" {
 		d.Kind = in.Kind
 	}
 	if len(in.Config) > 0 {
 		d.Config = in.Config
+	}
+	if s.denyDeviceSecrets(w, r, old, d) {
+		return
 	}
 	if err := s.Store.UpdateDevice(r.Context(), d); err != nil {
 		internal(w, err)

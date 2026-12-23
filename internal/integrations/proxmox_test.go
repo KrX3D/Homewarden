@@ -74,8 +74,12 @@ func runFnSetup(t *testing.T, id string, srv *httptest.Server, settings map[stri
 	settings["apiToken"] = cred.ID
 	settings["apiKey"] = cred.ID
 	settings["token"] = cred.ID
-	if _, ok := settings["login"]; ok {
-		settings["login"] = cred.ID
+	if _, ok := settings["login"]; ok { // manifests only take a password here
+		login, err := st.CreateCredential(context.Background(), store.Credential{Name: "login", Type: store.CredPassword, Username: "root@pam!hw", Secret: sec})
+		if err != nil {
+			t.Fatal(err)
+		}
+		settings["login"] = login.ID
 	}
 	settings["port"] = u.Port()
 	cfg, _ := json.Marshal(map[string]any{"settings": settings})
