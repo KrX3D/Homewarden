@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { del, get, post, put, type Role, type User } from '../api';
 import { formatTime, useLang, useT } from '../i18n';
@@ -25,12 +25,12 @@ export default function SettingsPage() {
     <>
       <div className="page-head"><h1>{t('settings.title')}</h1></div>
       <nav className="tabs">
-        {tabs.map((x) => <NavLink key={x.path} to={x.path}>{x.label}</NavLink>)}
+        {tabs.map((x) => <NavLink key={x.path} to={`/settings/${x.path}`}>{x.label}</NavLink>)}
       </nav>
       <Routes>
-        <Route index element={<Navigate to="account" replace />} />
+        <Route index element={<Navigate to="/settings/account" replace />} />
         {tabs.map((x) => <Route key={x.path} path={x.path} element={x.element} />)}
-        <Route path="*" element={<Navigate to="account" replace />} />
+        <Route path="*" element={<Navigate to="/settings/account" replace />} />
       </Routes>
     </>
   );
@@ -84,6 +84,7 @@ function AccountTab() {
       </section>
       <PasswordCard />
       <TOTPCard />
+      {(meta?.sso?.enabled || me!.user.ssoLinked) && <SSOLinkCard />}
     </div>
   );
 }
@@ -93,13 +94,14 @@ function PasswordCard() {
   const { meta } = useSession();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
+  const [revoke, setRevoke] = useState(false);
   const [done, setDone] = useState(false);
   const { busy, error, run } = useAction();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setDone(false);
     run(async () => {
-      await put('/api/me/password', { current, new: next });
+      await put('/api/me/password', { current, new: next, revokeTokens: revoke });
       setCurrent('');
       setNext('');
       setDone(true);
@@ -117,6 +119,7 @@ function PasswordCard() {
         <input id="pw-new" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} minLength={meta?.minPassword} required />
         <span className="hint">{t('account.passwordOthers')}</span>
       </label>
+      <label className="check small"><input id="pw-revoke" type="checkbox" checked={revoke} onChange={(e) => setRevoke(e.target.checked)} />{t('account.revokeTokens')}</label>
       <ErrorAlert error={error} />
       {done && <div className="alert ok">{t('account.passwordChanged')}</div>}
       <div><button className="btn" type="submit" disabled={busy}>{t('account.changePassword')}</button></div>
@@ -191,6 +194,45 @@ function TOTPCard() {
       )}
       <ErrorAlert error={error} />
     </section>
+  );
+}
+
+/** Links the account to the SSO provider. Never by name: only here, signed in, with the password. */
+function SSOLinkCard() {
+  const t = useT();
+  const { me, meta, refresh } = useSession();
+  const failed = new URLSearchParams(useLocation().search).get('sso_error');
+  const [password, setPassword] = useState('');
+  const { busy, error, run } = useAction();
+  const linked = me!.user.ssoLinked;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    run(async () => {
+      if (linked) {
+        await post('/api/me/sso/unlink', { password });
+        setPassword('');
+        await refresh();
+      } else {
+        const r = await post<{ url: string }>('/api/me/sso/link', { password });
+        location.assign(r.url);
+      }
+    });
+  };
+  return (
+    <form className="card" onSubmit={submit}>
+      <div className="card-head">
+        <h2 className="grow">{t('sso.linkTitle', { label: meta?.sso?.label ?? 'SSO' })}</h2>
+        <span className={'pill dot ' + (linked ? 'ok' : 'off')}>{linked ? t('sso.linked') : t('sso.notLinked')}</span>
+      </div>
+      <p className="muted small">{t('sso.linkIntro')}</p>
+      {failed && <div className="alert error">{t('sso.failed')}: {failed}</div>}
+      <label className="field">
+        {t('account.currentPassword')}
+        <input id="sso-link-pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+      </label>
+      <ErrorAlert error={error} />
+      <div><button id="sso-link" className="btn ghost" type="submit" disabled={busy}>{linked ? t('sso.unlink') : t('sso.link')}</button></div>
+    </form>
   );
 }
 
@@ -288,6 +330,9 @@ function UserModal({ user, roles, onClose, onSaved }: { user: User | null; roles
       <div className="modal-foot">
         {user && user.totpEnabled && !isSelf && (
           <ConfirmButton label={t('users.reset2fa')} onConfirm={() => run(async () => { await post(`/api/users/${user.id}/reset-totp`); onSaved(); })} />
+        )}
+        {user && user.ssoLinked && !isSelf && (
+          <ConfirmButton label={t('sso.unlink')} onConfirm={() => run(async () => { await post(`/api/users/${user.id}/unlink-sso`); onSaved(); })} />
         )}
         {user && !isSelf && (
           <ConfirmButton label={t('common.delete')} onConfirm={() => run(async () => { await del(`/api/users/${user.id}`); onSaved(); })} />

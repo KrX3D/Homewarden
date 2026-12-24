@@ -431,6 +431,9 @@ func (s *Server) setDeviceIntegration(w http.ResponseWriter, r *http.Request) {
 	old := d
 	cfg := map[string]json.RawMessage{}
 	_ = json.Unmarshal(d.Config, &cfg)
+	if cfg == nil { // config stored as JSON null
+		cfg = map[string]json.RawMessage{}
+	}
 	sb, _ := json.Marshal(in.Settings)
 	cfg["settings"] = sb
 	b, _ := json.Marshal(cfg)

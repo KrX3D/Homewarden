@@ -1,0 +1,33 @@
+# Known vulnerabilities in the Go and npm dependencies. Separate from the image build, so
+# a newly published advisory does not block a release; the weekly run reports it.
+name: Security check
+
+on:
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      # Fails only for vulnerable code that Homewarden really calls.
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
+  npm-audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Reads the lock file only, nothing is installed or run.
+      - run: npm audit --omit=dev --package-lock-only
+        working-directory: web

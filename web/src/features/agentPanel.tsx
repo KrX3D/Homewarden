@@ -15,6 +15,13 @@ function Copyable({ text }: { text: string }) {
   );
 }
 
+/** The agent runs commands as root, so whoever can change its traffic owns the device. */
+function TransportWarning({ server, insecure }: { server: string; insecure: boolean }) {
+  const t = useT();
+  if (server.startsWith('http:')) return <div className="alert warn small">{t('agent.warnHttp')}</div>;
+  return insecure ? <div className="alert warn small">{t('agent.warnInsecure')}</div> : null;
+}
+
 /** Installs the Linux agent over SSH from the GUI, no terminal needed. */
 function InstallOverSSH({ device, onClose, onDone }: { device: Device; onClose: () => void; onDone: () => void }) {
   const t = useT();
@@ -80,6 +87,7 @@ function InstallOverSSH({ device, onClose, onDone }: { device: Device; onClose: 
             <span className="hint">{t('agentSsh.serverHint')}</span>
           </label>
           {server.startsWith('https:') && <label className="check small"><input type="checkbox" checked={insecure} onChange={(e) => setInsecure(e.target.checked)} />{t('agent.insecure')}</label>}
+          <TransportWarning server={server} insecure={insecure} />
           <ErrorAlert error={error} />
           {failedOutput && <pre className="log" style={{ maxHeight: '30vh' }}>{failedOutput}</pre>}
         </form>
@@ -95,7 +103,7 @@ export function AgentPanel({ device }: { device: Device }) {
   const lang = useLang();
   const { can } = useSession();
   const [st, setSt] = useState<AgentStatus | null>(null);
-  const [token, setToken] = useState('');
+  const [enroll, setEnroll] = useState<{ token: string; sha256: { sh: string; ps1: string } } | null>(null);
   const [insecure, setInsecure] = useState(false);
   const [viaSSH, setViaSSH] = useState(false);
   const { busy, error, run } = useAction();
@@ -105,12 +113,14 @@ export function AgentPanel({ device }: { device: Device }) {
     const i = setInterval(load, 5000);
     return () => clearInterval(i);
   }, [load]);
-  useEffect(() => { if (st?.enrolled && token) setToken(''); }, [st?.enrolled]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (st?.enrolled && enroll) setEnroll(null); }, [st?.enrolled]); // eslint-disable-line react-hooks/exhaustive-deps
   const manage = can('devices.manage');
   const server = location.origin;
   const k = insecure ? ' --insecure' : '';
-  const linux = `curl -fsSL${insecure ? 'k' : ''} ${server}/agent/install.sh | sudo sh -s -- ${server} ${token}${k}`;
-  const windows = `& ([scriptblock]::Create((irm ${server}/agent/install.ps1))) ${server} ${token}`;
+  const token = enroll?.token ?? '';
+  // The script is checked against the checksum from this page before it runs as root.
+  const linux = `f=$(mktemp) && curl -fsSL${insecure ? 'k' : ''} -o "$f" ${server}/agent/install.sh && echo "${enroll?.sha256.sh}  $f" | sha256sum -c - && sudo sh "$f" ${server} ${token}${k}; rm -f "$f"`;
+  const windows = `$f = New-TemporaryFile; iwr -UseBasicParsing ${server}/agent/install.ps1 -OutFile $f; if ((Get-FileHash $f).Hash -ne '${enroll?.sha256.ps1}') { throw 'The installer does not match its checksum.' }; & ([scriptblock]::Create((Get-Content -Raw $f))) ${server} ${token}`;
   const a = st?.agent;
 
   return (
@@ -127,7 +137,7 @@ export function AgentPanel({ device }: { device: Device }) {
           <button id="agent-install-ssh" className="btn" type="button" disabled={busy || !device.host} onClick={() => setViaSSH(true)} title={device.host ? undefined : t('conn.needHost')}>
             {st?.enrolled ? t('agentSsh.reinstallButton') : t('agentSsh.button')}
           </button>
-          <button className="btn ghost" type="button" disabled={busy} onClick={() => run(async () => { const r = await post<{ token: string }>(`/api/devices/${device.id}/agent/enroll`); setToken(r.token); })}>
+          <button className="btn ghost" type="button" disabled={busy} onClick={() => run(async () => { setEnroll(await post(`/api/devices/${device.id}/agent/enroll`)); })}>
             {t('agentSsh.manual')}
           </button>
           {device.presence.reach.method !== 'agent' && st?.enrolled && (
@@ -142,6 +152,7 @@ export function AgentPanel({ device }: { device: Device }) {
         <div className="stack">
           <p className="small">{t('agent.commandIntro')}</p>
           <label className="check small"><input type="checkbox" checked={insecure} onChange={(e) => setInsecure(e.target.checked)} />{t('agent.insecure')}</label>
+          <TransportWarning server={server} insecure={insecure} />
           <strong className="small">Linux / Raspberry Pi / Unraid / Proxmox</strong>
           <Copyable text={linux} />
           <strong className="small">Windows ({t('agent.adminPs')})</strong>

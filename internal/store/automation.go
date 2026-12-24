@@ -18,21 +18,23 @@ type APIToken struct {
 	ReadOnly bool `json:"readOnly"`
 	// Hint is the token's last characters (the token itself is only stored hashed).
 	Hint string `json:"hint"`
+	// ExpiresAt is when the token stops working (unix seconds, 0 = never).
+	ExpiresAt int64 `json:"expiresAt"`
 }
 
 // CreateAPIToken stores a token hash.
-func (s *Store) CreateAPIToken(ctx context.Context, userID int64, name, hash, hint string, readOnly bool) (APIToken, error) {
-	res, err := s.DB.ExecContext(ctx, "INSERT INTO api_tokens(user_id, name, token_hash, created_at, read_only, hint) VALUES(?, ?, ?, ?, ?, ?)", userID, name, hash, now(), readOnly, hint)
+func (s *Store) CreateAPIToken(ctx context.Context, userID int64, name, hash, hint string, readOnly bool, expires int64) (APIToken, error) {
+	res, err := s.DB.ExecContext(ctx, "INSERT INTO api_tokens(user_id, name, token_hash, created_at, read_only, hint, expires_at) VALUES(?, ?, ?, ?, ?, ?, ?)", userID, name, hash, now(), readOnly, hint, expires)
 	if err != nil {
 		return APIToken{}, err
 	}
 	id, _ := res.LastInsertId()
-	return APIToken{ID: id, UserID: userID, Name: name, CreatedAt: now(), ReadOnly: readOnly, Hint: hint}, nil
+	return APIToken{ID: id, UserID: userID, Name: name, CreatedAt: now(), ReadOnly: readOnly, Hint: hint, ExpiresAt: expires}, nil
 }
 
 // APITokens lists a user's tokens.
 func (s *Store) APITokens(ctx context.Context, userID int64) ([]APIToken, error) {
-	rows, err := s.DB.QueryContext(ctx, "SELECT id, user_id, name, created_at, last_used, read_only, hint FROM api_tokens WHERE user_id = ? ORDER BY id", userID)
+	rows, err := s.DB.QueryContext(ctx, "SELECT id, user_id, name, created_at, last_used, read_only, hint, expires_at FROM api_tokens WHERE user_id = ? ORDER BY id", userID)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +42,7 @@ func (s *Store) APITokens(ctx context.Context, userID int64) ([]APIToken, error)
 	out := []APIToken{}
 	for rows.Next() {
 		var t APIToken
-		if err := rows.Scan(&t.ID, &t.UserID, &t.Name, &t.CreatedAt, &t.LastUsed, &t.ReadOnly, &t.Hint); err != nil {
+		if err := rows.Scan(&t.ID, &t.UserID, &t.Name, &t.CreatedAt, &t.LastUsed, &t.ReadOnly, &t.Hint, &t.ExpiresAt); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -54,11 +56,17 @@ func (s *Store) DeleteAPIToken(ctx context.Context, userID, id int64) error {
 	return err
 }
 
+// DeleteUserTokens revokes all tokens of a user.
+func (s *Store) DeleteUserTokens(ctx context.Context, userID int64) error {
+	_, err := s.DB.ExecContext(ctx, "DELETE FROM api_tokens WHERE user_id = ?", userID)
+	return err
+}
+
 // TokenUser resolves a token hash to its user and records the use. readOnly reports
-// a token that may only read.
+// a token that may only read. Expired tokens are not found.
 func (s *Store) TokenUser(ctx context.Context, hash string) (u User, readOnly bool, err error) {
 	var uid int64
-	err = s.DB.QueryRowContext(ctx, "SELECT user_id, read_only FROM api_tokens WHERE token_hash = ?", hash).Scan(&uid, &readOnly)
+	err = s.DB.QueryRowContext(ctx, "SELECT user_id, read_only FROM api_tokens WHERE token_hash = ? AND (expires_at = 0 OR expires_at > ?)", hash, now()).Scan(&uid, &readOnly)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, false, ErrNotFound
 	}

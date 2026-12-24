@@ -322,6 +322,9 @@ func (s *Server) backupDevice(w http.ResponseWriter, r *http.Request) {
 func (s *Server) setConfigKey(w http.ResponseWriter, r *http.Request, d store.Device, key string, v any) {
 	cfg := map[string]json.RawMessage{}
 	_ = json.Unmarshal(d.Config, &cfg)
+	if cfg == nil { // config stored as JSON null
+		cfg = map[string]json.RawMessage{}
+	}
 	b, _ := json.Marshal(v)
 	cfg[key] = b
 	d.Config, _ = json.Marshal(cfg)

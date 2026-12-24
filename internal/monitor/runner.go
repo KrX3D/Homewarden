@@ -329,7 +329,7 @@ func (r *Runner) Record(ctx context.Context, m store.Monitor, t *track, res Resu
 		log.Printf("monitor %s: %v", m.Name, err)
 		return
 	}
-	r.Events.Publish("monitor.result", map[string]any{"id": m.ID, "ok": res.OK, "ms": ms, "status": status})
+	r.Events.Publish("monitor.result", map[string]any{"id": m.ID, "ok": res.OK, "ms": ms, "status": status, "deviceId": m.DeviceID})
 	// Still down: repeat the alert every ResendEvery failed checks.
 	repeat := !changed && status == "down" && cfg.ResendEvery > 0 && fails > need && (fails-need)%cfg.ResendEvery == 0
 	if changed && status != "unknown" || repeat {
@@ -337,7 +337,7 @@ func (r *Runner) Record(ctx context.Context, m store.Monitor, t *track, res Resu
 	}
 	if res.CertEnd != nil {
 		if days := CertWarnLevel(cfg.CertWarnDays(), *res.CertEnd, time.Now()); days > 0 {
-			r.Events.Publish("monitor.cert", map[string]any{"id": m.ID, "name": m.Name, "expires": *res.CertEnd, "level": days})
+			r.Events.Publish("monitor.cert", map[string]any{"id": m.ID, "name": m.Name, "expires": *res.CertEnd, "level": days, "deviceId": m.DeviceID})
 		}
 	}
 }

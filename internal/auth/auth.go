@@ -111,6 +111,7 @@ func EqualToken(a, b string) bool {
 type Limiter struct {
 	mu    sync.Mutex
 	fails map[string]*failState
+	known map[string]bool
 }
 
 type failState struct {
@@ -119,7 +120,7 @@ type failState struct {
 }
 
 // NewLimiter returns an empty limiter.
-func NewLimiter() *Limiter { return &Limiter{fails: map[string]*failState{}} }
+func NewLimiter() *Limiter { return &Limiter{fails: map[string]*failState{}, known: map[string]bool{}} }
 
 // Blocked returns how long key must still wait.
 func (l *Limiter) Blocked(key string) time.Duration {
@@ -153,6 +154,20 @@ func (l *Limiter) Fail(key string) {
 		}
 		f.until = time.Now().Add(wait)
 	}
+}
+
+// Remember marks a key as having succeeded once, until the next restart.
+func (l *Limiter) Remember(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.known[key] = true
+}
+
+// Known reports whether a key was remembered.
+func (l *Limiter) Known(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.known[key]
 }
 
 // Success clears a key.

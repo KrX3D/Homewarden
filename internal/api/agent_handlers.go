@@ -1,14 +1,18 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/KrX3D/Homewarden/internal/agent"
@@ -48,7 +52,11 @@ func (s *Server) startEnroll(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"token": token, "expires": exp.Unix()})
+	sh, ps1 := s.installers()
+	// The interface puts these into the copied command, so the script is checked before
+	// it runs as root and in turn checks the binary it downloads.
+	writeJSON(w, http.StatusOK, map[string]any{"token": token, "expires": exp.Unix(),
+		"sha256": map[string]string{"sh": sha256Hex(sh), "ps1": sha256Hex(ps1)}})
 }
 
 // installAgentSSH installs the Linux agent from the GUI: it logs in over SSH (with a
@@ -83,11 +91,12 @@ func (s *Server) installAgentSSH(w http.ResponseWriter, r *http.Request) {
 		internal(w, err)
 		return
 	}
+	sh, _ := s.installers()
 	args := []string{u.String(), token}
 	if in.Insecure {
 		args = append(args, "--insecure")
 	}
-	out, err := s.conn.RunScriptAsRoot(r.Context(), d, conn.Login{User: strings.TrimSpace(in.User), Password: in.Password, Port: in.Port}, installSh, args, 4*time.Minute)
+	out, err := s.conn.RunScriptAsRoot(r.Context(), d, conn.Login{User: strings.TrimSpace(in.User), Password: in.Password, Port: in.Port}, sh, args, 4*time.Minute)
 	if err != nil {
 		var mismatch *sshx.HostKeyMismatch
 		if errors.Is(err, conn.ErrNotConfigured) || errors.As(err, &mismatch) || out == "" {
@@ -150,7 +159,7 @@ func (s *Server) agentEnroll(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &in) {
 		return
 	}
-	ip := "agent:" + clientIP(r)
+	ip := "agent:" + s.clientIP(r)
 	if d := s.limiter.Blocked(ip); d > 0 {
 		fail(w, http.StatusTooManyRequests, "rate_limited")
 		return
@@ -255,30 +264,82 @@ func (s *Server) agentDownload(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, p)
 }
 
+func sha256Hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+// fileHashes caches the SHA-256 of the agent binaries by path, size and time: the
+// install scripts are served without a login, so they must stay cheap.
+type fileHashes struct {
+	mu   sync.Mutex
+	sums map[string]string
+}
+
+// sum returns the hash of a file, "" when it cannot be read.
+func (f *fileHashes) sum(p string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	file, err := os.Open(p)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	fi, err := file.Stat()
+	if err != nil {
+		return ""
+	}
+	key := fmt.Sprintf("%s|%d|%d", p, fi.Size(), fi.ModTime().UnixNano())
+	if v, ok := f.sums[key]; ok {
+		return v
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, file); err != nil {
+		return ""
+	}
+	if f.sums == nil {
+		f.sums = map[string]string{}
+	}
+	f.sums[key] = hex.EncodeToString(h.Sum(nil))
+	return f.sums[key]
+}
+
+// installers returns the install scripts with the checksums of this image's binaries.
+func (s *Server) installers() (sh, ps1 string) {
+	sum := func(name string) string { return s.agentSums.sum(filepath.Join(AgentBinDir, "homewarden-agent-"+name)) }
+	sh = strings.NewReplacer("@SHA_AMD64@", sum("linux-amd64"), "@SHA_ARM64@", sum("linux-arm64"), "@SHA_ARM@", sum("linux-arm")).Replace(installSh)
+	return sh, strings.ReplaceAll(installPs1, "@SHA_WINDOWS@", sum("windows-amd64.exe"))
+}
+
 func (s *Server) agentInstallSh(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
-	fmt.Fprint(w, installSh)
+	sh, _ := s.installers()
+	fmt.Fprint(w, sh)
 }
 
 func (s *Server) agentInstallPs1(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprint(w, installPs1)
+	_, ps1 := s.installers()
+	fmt.Fprint(w, ps1)
 }
 
 // installSh installs the agent as a systemd service (or with OpenRC/rc.local where
 // systemd is missing, e.g. Unraid).
 const installSh = `#!/bin/sh
-# Homewarden agent installer. Usage: curl -fsSL <server>/agent/install.sh | sh -s -- <server> <token> [--insecure]
+# Homewarden agent installer. Usage: sh install.sh <server> <token> [--insecure]
+# The install command in Homewarden checks this script's SHA-256 before running it.
 set -e
 SERVER="$1"; TOKEN="$2"; EXTRA="$3"
 [ -n "$SERVER" ] && [ -n "$TOKEN" ] || { echo "usage: install.sh <server> <token> [--insecure]"; exit 1; }
 [ "$(id -u)" = 0 ] || { echo "run as root (sudo sh)"; exit 1; }
 case "$(uname -m)" in
-  x86_64|amd64) ARCH=amd64 ;;
-  aarch64|arm64) ARCH=arm64 ;;
-  armv7l|armv6l|armhf) ARCH=arm ;;
+  x86_64|amd64) ARCH=amd64; SHA="@SHA_AMD64@" ;;
+  aarch64|arm64) ARCH=arm64; SHA="@SHA_ARM64@" ;;
+  armv7l|armv6l|armhf) ARCH=arm; SHA="@SHA_ARM@" ;;
   *) echo "unsupported architecture $(uname -m)"; exit 1 ;;
 esac
+[ -n "$SHA" ] || { echo "this Homewarden image has no agent build for linux-$ARCH"; exit 1; }
+command -v sha256sum >/dev/null 2>&1 || { echo "needs sha256sum to check the download"; exit 1; }
 K=""; [ "$EXTRA" = "--insecure" ] && K="-k"
 BIN=/usr/local/bin/homewarden-agent
 [ -d /boot/config ] && [ -f /etc/unraid-version ] && BIN=/boot/config/homewarden-agent
@@ -290,6 +351,11 @@ elif command -v wget >/dev/null 2>&1; then
   wget -q $W -O "$BIN.new" "$SERVER/agent/download/linux-$ARCH"
 else
   echo "needs curl or wget to download the agent"; exit 1
+fi
+if ! echo "$SHA  $BIN.new" | sha256sum -c - >/dev/null 2>&1; then
+  rm -f "$BIN.new"
+  echo "The downloaded agent does not match its checksum. Create a new install command in Homewarden and try again."
+  exit 1
 fi
 chmod 755 "$BIN.new" && mv "$BIN.new" "$BIN"
 INS=""; [ "$EXTRA" = "--insecure" ] && INS="-insecure"
@@ -323,13 +389,19 @@ fi
 `
 
 const installPs1 = `# Homewarden agent installer for Windows. Run in an elevated PowerShell:
-#   & ([scriptblock]::Create((irm <server>/agent/install.ps1))) <server> <token>
+#   & ([scriptblock]::Create((Get-Content -Raw install.ps1))) <server> <token>
+# The install command in Homewarden checks this script's SHA-256 before running it.
 param([Parameter(Mandatory)][string]$Server, [Parameter(Mandatory)][string]$Token)
 $ErrorActionPreference = 'Stop'
 $dir = Join-Path $env:ProgramFiles 'Homewarden'
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 $bin = Join-Path $dir 'homewarden-agent.exe'
-Invoke-WebRequest -UseBasicParsing -Uri "$Server/agent/download/windows-amd64" -OutFile $bin
+Invoke-WebRequest -UseBasicParsing -Uri "$Server/agent/download/windows-amd64" -OutFile "$bin.new"
+if ((Get-FileHash -Algorithm SHA256 "$bin.new").Hash -ne '@SHA_WINDOWS@') {
+  Remove-Item "$bin.new"
+  throw 'The downloaded agent does not match its checksum. Create a new install command in Homewarden and try again.'
+}
+Move-Item -Force "$bin.new" $bin
 $p = Start-Process -FilePath $bin -ArgumentList @('-server', $Server, '-token', $Token, '-enroll-only') -Wait -PassThru -NoNewWindow
 if ($p.ExitCode -ne 0) { throw 'Enrollment failed. Create a new install command in Homewarden and try again.' }
 $action = New-ScheduledTaskAction -Execute $bin

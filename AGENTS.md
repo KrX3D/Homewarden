@@ -621,6 +621,9 @@ fakes. Bump to 1.0.0 once confirmed on real systems; which ones have run where i
   `/agent/download/<os>-<arch>` (built into the image under
   `/usr/local/share/homewarden/agent`) and run `-enroll-only`, then install a systemd
   service / Unraid `/boot/config/go` line / Windows scheduled task as SYSTEM.
+  The enroll answer has the SHA-256 of both scripts; the copied command checks the script
+  before running it, and the script checks the binary (`Server.installers` fills in the
+  hashes). The UI warns for http:// and `--insecure`: polls carry root commands.
 - Devices with `config.connection.method = agent` route `ssh.exec`, guards and
   connection tests through `internal/agent.Hub`; presence reach method `agent` = polled
   within 75 s. `/api/agent/*` is exempt from the CSRF header (header auth).
@@ -685,7 +688,7 @@ connection closed by a rebooting device returns status 0 with `error`). Permissi
 manager works; pass env vars in front of the command (sudoers needs `SETENV`).
 Compound lines are rejected (`conn.Sudo`); use one `ssh.exec` per command.
 
-- `internal/backup/` - backup targets: `smb` (go-smb2, credential of type password) or
+- `internal/backup/` - backup targets: `smb` (cloudsoda/go-smb2, the maintained fork; credential of type password; `TestSMBLive` with HW_SMB_HOST) or
   `local` (absolute path in the container, e.g. `/backups` from the Unraid template).
   Writes go to `<file>.part` then rename. Paths are clamped inside the target.
 - `internal/jobs/backup.go` - `backup` job: integration `backup()` returns
@@ -809,13 +812,34 @@ Compound lines are rejected (`conn.Sudo`); use one `ssh.exec` per command.
 - SSO: `internal/api/oidc.go` (go-oidc + x/oauth2, PKCE via oauth2.GenerateVerifier,
   state kept in memory 10 min). Settings key `oidc` (client secret vault-encrypted),
   group->role map applied on every login, optional auto-create, local login always
-  stays. Redirect URI `/api/auth/oidc/callback` (honours X-Forwarded-Proto/Host).
+  stays. Redirect URI `/api/auth/oidc/callback`. Users are matched by issuer + sub only
+  (`user_identities`, migration 19), never by name: a first sign-in creates an account or is
+  refused when the name exists. Existing accounts are linked under Settings, Account
+  (`POST /api/me/sso/link` with the password, then the provider); `/api/me/sso/unlink`, and
+  `/api/users/{id}/unlink-sso` for admins. The state is bound to the browser by cookie
+  `hw_oidc`. `roleFor`: first mapping wins; with mappings and default role 0, a user without a
+  mapped group is refused, also an existing one. Saving SSO settings needs every right of the
+  roles they name (`denyRole`). Ran against a real Dex, not yet Authentik/Authelia.
+- Reverse proxies (`internal/api/proxy.go`): setting `proxies.trusted` (JSON list of
+  addresses/CIDRs, default none; GET/PUT `/api/settings/proxies`, card in Settings, Network).
+  `X-Forwarded-For/-Proto/-Host` only count from those peers. Always use `s.clientIP`,
+  `s.isHTTPS`, `s.publicHost`, never the headers or RemoteAddr directly.
+- Login limiter: per address and per account. An address that signed in to the account
+  since the last restart is exempt from the account limit, so nobody can lock out a known user.
+- API tokens: optional expiry (`expires_at`, migration 18, 0 = never). An admin password reset
+  revokes the user's tokens; the user's own change does so with `revokeTokens`. Routes that
+  secure the account itself (tokens, password, TOTP, SSO link) are wrapped in `sessionOnly`:
+  403 `session_required` with a token.
 - Roles may be limited to device groups (`roles.device_groups`, empty = all).
   `Principal.SeesDevice`; enforced in loadDevice (404), device lists, updates, jobs
   (also cancel), backups (list, download, restore: source and target), monitors,
   maintenance windows and MCP. New rows that belong to a device use `loadMonitor`,
   `loadBackup`, `loadJob`, `seesDeviceID` or `visibleDeviceIDs`. Monitors and windows
-  without a device are visible to every role. `/api/events` is not filtered yet.
+  without a device are visible to every role.
+- `/api/events` (`events_handlers.go`) filters per principal in `maySeeEvent`, by the part of
+  the type before the dot. A new event type needs a rule there, else only admins get it, and
+  must carry `id` (device.*) or `deviceId` (job.*, monitor.*). The login is checked again every
+  25 s, so an open stream ends with the session.
 - Where secrets go (`internal/api/access.go`): choosing a credential, or changing where
   one is sent (host, kind, port, https/insecure, any text setting), needs
   `credentials.manage`, else 403 `credential_permission`. Applies to devices
@@ -848,5 +872,7 @@ Compound lines are rejected (`conn.Sudo`); use one `ssh.exec` per command.
 - `unraid/homewarden.xml` - Unraid container template
 - `assets/` - icon sources and PNGs
 - `.github/workflows/docker.yml` - vet/test, then multi-arch image build and push
+- `.github/workflows/security.yml` - PRs and weekly: govulncheck and `npm audit --omit=dev`.
+  All actions are pinned to commit SHAs; `.github/dependabot.yml` updates them monthly.
 - `.github/workflows/i18n-check.yml` - PRs: en/de key and placeholder parity, keys used in
   `web/src` must exist. Locally: `node scripts/check-i18n.cjs --en web/src/i18n/en.json --de web/src/i18n/de.json --src web/src`

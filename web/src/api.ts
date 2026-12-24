@@ -44,6 +44,7 @@ export type User = {
   username: string;
   roleId: number;
   totpEnabled: boolean;
+  ssoLinked: boolean;
   disabled: boolean;
   prefs: Prefs;
   createdAt: number;
@@ -138,7 +139,7 @@ export type BackupSettings = { targetId: number; beforeUpdate: boolean; keep: nu
 export type Guard = { name: string; type: 'ssh' | 'http'; command?: string; url?: string; contains?: string; mode: 'block' | 'warn' };
 
 export type Policy = { mode: 'manual' | 'auto' | 'scheduled'; schedule: string; scope: 'security' | 'all'; minAgeDays?: number; skipMajor?: boolean };
-export type APIToken = { id: number; name: string; createdAt: number; lastUsed: number | null; readOnly: boolean; hint: string };
+export type APIToken = { id: number; name: string; createdAt: number; lastUsed: number | null; readOnly: boolean; hint: string; expiresAt: number };
 export type MQTTSettings = { enabled: boolean; broker: string; credentialId?: number; baseTopic: string; haDiscovery?: boolean };
 
 export type AgentStatus = { enrolled: boolean; online: boolean; pendingEnrollment?: boolean;

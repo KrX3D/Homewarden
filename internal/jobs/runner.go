@@ -114,7 +114,7 @@ func (run *Run) Log(format string, args ...any) {
 	run.mu.Lock()
 	defer run.mu.Unlock()
 	_ = run.runner.st.AppendJobLog(context.Background(), run.Job.ID, text)
-	run.runner.events.Publish("job.log", map[string]any{"id": run.Job.ID, "text": text})
+	run.runner.events.Publish("job.log", map[string]any{"id": run.Job.ID, "deviceId": run.Job.DeviceID, "text": text})
 }
 
 // Params decodes the job parameters.

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hirochachacha/go-smb2"
+	"github.com/cloudsoda/go-smb2"
 
 	"github.com/KrX3D/Homewarden/internal/store"
 	"github.com/KrX3D/Homewarden/internal/vault"
@@ -178,7 +178,7 @@ func openSMB(ctx context.Context, st *store.Store, v *vault.Vault, c Config) (Ta
 		return nil, err
 	}
 	sd := &smb2.Dialer{Initiator: &smb2.NTLMInitiator{User: user, Password: pass, Domain: c.Domain}}
-	sess, err := sd.DialContext(ctx, conn)
+	sess, err := sd.DialConn(ctx, conn, c.Host)
 	if err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("SMB login: %w", err)

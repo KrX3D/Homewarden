@@ -7,10 +7,11 @@ import (
 	"errors"
 	"io"
 	"log"
-	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/KrX3D/Homewarden/internal/agent"
@@ -63,6 +64,11 @@ type Server struct {
 	setupToken string
 
 	oidc oidcState
+
+	agentSums fileHashes
+
+	// proxies caches setting proxies.trusted, nil until first used.
+	proxies atomic.Pointer[[]netip.Prefix]
 }
 
 // New builds the server and its routes.
@@ -105,19 +111,24 @@ func (s *Server) routes() {
 	m.HandleFunc("GET /api/auth/oidc/callback", s.oidcCallback)
 	m.Handle("GET /api/settings/oidc", s.authed(auth.PermSettingsManage, s.getOIDC))
 	m.Handle("PUT /api/settings/oidc", s.authed(auth.PermSettingsManage, s.putOIDC))
+	m.Handle("GET /api/settings/proxies", s.authed(auth.PermSettingsManage, s.getProxies))
+	m.Handle("PUT /api/settings/proxies", s.authed(auth.PermSettingsManage, s.putProxies))
 
 	m.Handle("GET /api/me", s.authed("", s.me))
-	m.Handle("PUT /api/me/password", s.authed("", s.changePassword))
+	m.Handle("PUT /api/me/password", s.authed("", sessionOnly(s.changePassword)))
 	m.Handle("PUT /api/me/prefs", s.authed("", s.setPrefs))
-	m.Handle("POST /api/me/totp/setup", s.authed("", s.totpSetup))
-	m.Handle("POST /api/me/totp/enable", s.authed("", s.totpEnable))
-	m.Handle("POST /api/me/totp/disable", s.authed("", s.totpDisable))
+	m.Handle("POST /api/me/totp/setup", s.authed("", sessionOnly(s.totpSetup)))
+	m.Handle("POST /api/me/totp/enable", s.authed("", sessionOnly(s.totpEnable)))
+	m.Handle("POST /api/me/totp/disable", s.authed("", sessionOnly(s.totpDisable)))
+	m.Handle("POST /api/me/sso/link", s.authed("", sessionOnly(s.ssoLink)))
+	m.Handle("POST /api/me/sso/unlink", s.authed("", sessionOnly(s.ssoUnlink)))
 
 	m.Handle("GET /api/users", s.authed(auth.PermUsersManage, s.listUsers))
 	m.Handle("POST /api/users", s.authed(auth.PermUsersManage, s.createUser))
 	m.Handle("PUT /api/users/{id}", s.authed(auth.PermUsersManage, s.updateUser))
 	m.Handle("DELETE /api/users/{id}", s.authed(auth.PermUsersManage, s.deleteUser))
 	m.Handle("POST /api/users/{id}/reset-totp", s.authed(auth.PermUsersManage, s.resetUserTOTP))
+	m.Handle("POST /api/users/{id}/unlink-sso", s.authed(auth.PermUsersManage, s.unlinkUserSSO))
 
 	m.Handle("GET /api/roles", s.authed(auth.PermUsersManage, s.listRoles))
 	m.Handle("POST /api/roles", s.authed(auth.PermUsersManage, s.createRole))
@@ -212,89 +223,97 @@ func PrincipalFrom(r *http.Request) Principal {
 // permission. Exported for other packages registering routes.
 func (s *Server) Authed(perm string, h http.HandlerFunc) http.Handler { return s.authed(perm, h) }
 
-func (s *Server) authed(perm string, h http.HandlerFunc) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
-			if !s.Store.APIEnabled(r.Context()) {
-				FailMsg(w, http.StatusForbidden, "api_disabled", "API access is turned off in Settings, API")
-				return
-			}
-			u, readOnly, err := s.Store.TokenUser(r.Context(), auth.HashToken(strings.TrimSpace(bearer)))
-			if err != nil || u.Disabled {
-				fail(w, http.StatusUnauthorized, "unauthorized")
-				return
-			}
-			// MCP answers over POST but only reads, so read-only tokens may use it.
-			if readOnly && r.Method != http.MethodGet && r.Method != http.MethodHead && r.URL.Path != "/api/mcp" {
-				FailMsg(w, http.StatusForbidden, "read_only_token", "this token may only read")
-				return
-			}
-			role, err := s.Store.Role(r.Context(), u.RoleID)
-			if err != nil {
-				internal(w, err)
-				return
-			}
-			p := Principal{User: u, Role: role}
-			if perm != "" && !p.Can(perm) {
-				fail(w, http.StatusForbidden, "forbidden")
-				return
-			}
-			h(w, r.WithContext(context.WithValue(r.Context(), userKey, p)))
-			return
+// authError is a refused login: the status and code to answer with.
+type authError struct {
+	status    int
+	code, msg string
+}
+
+func (e authError) Error() string { return e.code }
+
+var errUnauthorized = authError{status: http.StatusUnauthorized, code: "unauthorized"}
+
+// principal resolves the login of a request, an API token or a session cookie. sessionExp
+// is when the session ends (0 for tokens).
+func (s *Server) principal(r *http.Request) (p Principal, sessionExp int64, err error) {
+	ctx := r.Context()
+	if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		if !s.Store.APIEnabled(ctx) {
+			return p, 0, authError{http.StatusForbidden, "api_disabled", "API access is turned off in Settings, API"}
 		}
+		u, readOnly, err := s.Store.TokenUser(ctx, auth.HashToken(strings.TrimSpace(bearer)))
+		if err != nil || u.Disabled {
+			return p, 0, errUnauthorized
+		}
+		// MCP answers over POST but only reads, so read-only tokens may use it.
+		if readOnly && r.Method != http.MethodGet && r.Method != http.MethodHead && r.URL.Path != "/api/mcp" {
+			return p, 0, authError{http.StatusForbidden, "read_only_token", "this token may only read"}
+		}
+		p.User = u
+	} else {
 		c, err := r.Cookie(sessionCookie)
 		if err != nil || c.Value == "" {
-			fail(w, http.StatusUnauthorized, "unauthorized")
+			return p, 0, errUnauthorized
+		}
+		p.SessionHash = auth.HashToken(c.Value)
+		if p.User, sessionExp, err = s.Store.SessionUser(ctx, p.SessionHash); err != nil || p.User.Disabled {
+			return p, 0, errUnauthorized
+		}
+	}
+	p.Role, err = s.Store.Role(ctx, p.User.RoleID)
+	return p, sessionExp, err
+}
+
+func (s *Server) authed(perm string, h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, exp, err := s.principal(r)
+		var denied authError
+		if errors.As(err, &denied) {
+			FailMsg(w, denied.status, denied.code, denied.msg)
 			return
 		}
-		hash := auth.HashToken(c.Value)
-		u, exp, err := s.Store.SessionUser(r.Context(), hash)
-		if err != nil || u.Disabled {
-			fail(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
-		role, err := s.Store.Role(r.Context(), u.RoleID)
 		if err != nil {
 			internal(w, err)
 			return
 		}
-		p := Principal{User: u, Role: role, SessionHash: hash}
 		if perm != "" && !p.Can(perm) {
 			fail(w, http.StatusForbidden, "forbidden")
 			return
 		}
 		// Sliding expiry: renew once less than half the lifetime is left.
-		if time.Until(time.Unix(exp, 0)) < sessionTTL/2 {
+		if p.SessionHash != "" && time.Until(time.Unix(exp, 0)) < sessionTTL/2 {
 			newExp := time.Now().Add(sessionTTL)
-			if s.Store.ExtendSession(r.Context(), hash, newExp.Unix()) == nil {
-				setSessionCookie(w, r, c.Value, newExp)
+			if s.Store.ExtendSession(r.Context(), p.SessionHash, newExp.Unix()) == nil {
+				if c, err := r.Cookie(sessionCookie); err == nil {
+					s.setSessionCookie(w, r, c.Value, newExp)
+				}
 			}
 		}
 		h(w, r.WithContext(context.WithValue(r.Context(), userKey, p)))
 	})
 }
 
-func setSessionCookie(w http.ResponseWriter, r *http.Request, token string, exp time.Time) {
+// sessionOnly refuses API tokens: with one, a leaked token could make itself permanent
+// (another token, a new password, its own second factor or SSO link).
+func sessionOnly(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if PrincipalFrom(r).SessionHash == "" {
+			fail(w, http.StatusForbidden, "session_required")
+			return
+		}
+		h(w, r)
+	}
+}
+
+func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, token string, exp time.Time) {
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookie, Value: token, Path: "/", Expires: exp, HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r),
+		SameSite: http.SameSiteLaxMode, Secure: s.isHTTPS(r),
 	})
 }
 
-func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r)})
-}
-
-func isHTTPS(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
-}
-
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
+func (s *Server) clearSessionCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: s.isHTTPS(r)})
 }
 
 // ---- JSON helpers

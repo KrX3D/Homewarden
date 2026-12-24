@@ -23,7 +23,7 @@ func TestMCP(t *testing.T) {
 	ctx := context.Background()
 	st := h.api.Store
 	u, _ := st.UserByName(ctx, "krx")
-	st.CreateAPIToken(ctx, u.ID, "claude", auth.HashToken("hw_ro"), "hw_ro", true)
+	st.CreateAPIToken(ctx, u.ID, "claude", auth.HashToken("hw_ro"), "hw_ro", true, 0)
 	st.CreateDevice(ctx, store.Device{Name: "Proxmox", Kind: "proxmox", Status: store.StatusActive})
 
 	call := func(body string, origin string) (int, map[string]any) {

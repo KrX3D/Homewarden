@@ -27,7 +27,7 @@ type DeviceDeps struct {
 func (s *Server) AttachDevices(d DeviceDeps) {
 	s.dev = d
 	m := s.mux
-	m.Handle("GET /api/events", s.authed("", d.Events.ServeHTTP))
+	m.Handle("GET /api/events", s.authed("", s.streamEvents))
 
 	m.Handle("GET /api/devices", s.authed(auth.PermDevicesView, s.listDevices))
 	m.Handle("POST /api/devices", s.authed(auth.PermDevicesManage, s.createDevice))

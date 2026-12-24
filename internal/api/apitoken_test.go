@@ -17,10 +17,10 @@ func TestAPITokensReadOnlyAndSwitch(t *testing.T) {
 	}
 	ctx := context.Background()
 	u, _ := h.api.Store.UserByName(ctx, "krx")
-	if _, err := h.api.Store.CreateAPIToken(ctx, u.ID, "full", auth.HashToken("hw_full"), "_full", false); err != nil {
+	if _, err := h.api.Store.CreateAPIToken(ctx, u.ID, "full", auth.HashToken("hw_full"), "_full", false, 0); err != nil {
 		t.Fatal(err)
 	}
-	h.api.Store.CreateAPIToken(ctx, u.ID, "ro", auth.HashToken("hw_ro"), "hw_ro", true)
+	h.api.Store.CreateAPIToken(ctx, u.ID, "ro", auth.HashToken("hw_ro"), "hw_ro", true, 0)
 
 	call := func(method, path, tok string) (int, string) {
 		req, _ := http.NewRequest(method, h.srv.URL+path, nil)
@@ -41,8 +41,12 @@ func TestAPITokensReadOnlyAndSwitch(t *testing.T) {
 	if code, e := call("POST", "/api/me/totp/setup", "hw_ro"); code != 403 || e != "read_only_token" {
 		t.Fatalf("read-only POST: %d %s", code, e)
 	}
-	if code, _ := call("POST", "/api/me/totp/setup", "hw_full"); code != 200 {
-		t.Fatalf("full POST: %d", code)
+	if code, _ := call("PUT", "/api/me/prefs", "hw_full"); code != 200 {
+		t.Fatalf("full PUT: %d", code)
+	}
+	// A leaked token must not be able to make itself permanent.
+	if code, e := call("POST", "/api/me/totp/setup", "hw_full"); code != 403 || e != "session_required" {
+		t.Fatalf("token on account security: %d %s", code, e)
 	}
 	h.api.Store.SetSetting(ctx, "api.enabled", "0")
 	if code, e := call("GET", "/api/me", "hw_full"); code != 403 || e != "api_disabled" {

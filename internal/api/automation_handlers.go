@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/KrX3D/Homewarden/internal/auth"
 	"github.com/KrX3D/Homewarden/internal/automation"
@@ -17,7 +18,7 @@ func (s *Server) AttachAutomation(a *automation.Service, m *automation.MQTT) {
 	s.auto, s.mqtt = a, m
 	mux := s.mux
 	mux.Handle("GET /api/me/tokens", s.authed("", s.listTokens))
-	mux.Handle("POST /api/me/tokens", s.authed("", s.createToken))
+	mux.Handle("POST /api/me/tokens", s.authed("", sessionOnly(s.createToken)))
 	mux.Handle("DELETE /api/me/tokens/{id}", s.authed("", s.deleteToken))
 	mux.Handle("PUT /api/devices/{id}/policy", s.authed(auth.PermDevicesManage, s.setPolicy))
 	mux.Handle("GET /api/devices/{id}/pending", s.authed(auth.PermDevicesView, s.devicePending))
@@ -41,8 +42,9 @@ func (s *Server) listTokens(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name     string
-		ReadOnly bool
+		Name        string
+		ReadOnly    bool
+		ExpiresDays int // 0 = never
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -52,9 +54,17 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "invalid_name")
 		return
 	}
+	if in.ExpiresDays < 0 || in.ExpiresDays > 3650 {
+		fail(w, http.StatusBadRequest, "invalid_expiry")
+		return
+	}
+	expires := int64(0)
+	if in.ExpiresDays > 0 {
+		expires = time.Now().AddDate(0, 0, in.ExpiresDays).Unix()
+	}
 	raw, _ := auth.NewToken()
 	token := "hw_" + raw
-	t, err := s.Store.CreateAPIToken(r.Context(), PrincipalFrom(r).User.ID, in.Name, auth.HashToken(token), token[len(token)-5:], in.ReadOnly)
+	t, err := s.Store.CreateAPIToken(r.Context(), PrincipalFrom(r).User.ID, in.Name, auth.HashToken(token), token[len(token)-5:], in.ReadOnly, expires)
 	if err != nil {
 		internal(w, err)
 		return

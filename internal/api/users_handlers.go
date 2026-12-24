@@ -142,7 +142,12 @@ func (s *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 			internal(w, err)
 			return
 		}
+		// A reset is how a taken-over account is recovered, so API tokens go as well.
 		_ = s.Store.DeleteUserSessions(r.Context(), u.ID, "")
+		if err := s.Store.DeleteUserTokens(r.Context(), u.ID); err != nil {
+			internal(w, err)
+			return
+		}
 	}
 	if err := s.Store.UpdateUser(r.Context(), next); err != nil {
 		internal(w, err)
@@ -186,6 +191,19 @@ func (s *Server) resetUserTOTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.Store.SetTOTP(r.Context(), u.ID, "", false); err != nil {
+		internal(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// unlinkUserSSO removes a user's link to the identity provider.
+func (s *Server) unlinkUserSSO(w http.ResponseWriter, r *http.Request) {
+	u, ok := s.loadManagedUser(w, r)
+	if !ok {
+		return
+	}
+	if err := s.Store.UnlinkIdentity(r.Context(), u.ID); err != nil {
 		internal(w, err)
 		return
 	}
