@@ -60,8 +60,18 @@ docker run -d --name homewarden \
 `PUID`/`PGID` set the user Homewarden runs as (default 99:100). The Docker socket is
 optional and only needed to see and update containers on that host.
 
+Access to the Docker socket is root on that host. Mounting it read-only (`:ro`) does not
+change that: it protects the file, not the Docker API. To only see containers, run a
+socket proxy (for example `tecnativa/docker-socket-proxy` with `CONTAINERS=1 IMAGES=1
+NETWORKS=1 POST=0`), leave the mount out and set the Docker endpoint to
+`tcp://<host>:2375`.
+
 Homewarden is meant for the local network only. Put it behind your reverse proxy, but
 do not expose it to the internet.
+
+Behind a proxy, enter its address under Settings, Network, Reverse proxy. Homewarden
+ignores `X-Forwarded-For`, `-Proto` and `-Host` from every other address, so without it
+all clients share one sign-in limit and cookies are not marked as HTTPS-only.
 
 ### Backing up Homewarden itself
 
@@ -125,6 +135,8 @@ Settings, API tokens and send it as `Authorization: Bearer hw_...`. A token has 
 user's rights; a **read-only** token can only send GET requests, which is enough to
 review a setup. Settings, API tokens also has a switch that turns token access off
 for everyone at once (the web interface, agents and push monitors keep working).
+Tokens can expire, and an admin resetting a user's password revokes that user's tokens.
+A token cannot create tokens or change the password, two-factor sign-in or SSO link.
 
 ```sh
 curl -H "Authorization: Bearer hw_..." http://homewarden:8080/api/devices

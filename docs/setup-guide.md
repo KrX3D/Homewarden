@@ -9,6 +9,8 @@ its own guide in the app (Integrations, Set up, "Setup guide").
 2. The setup page asks for a one-time setup token. It is printed in the container log
    (Unraid: Docker tab, click the Homewarden icon, Logs).
 3. Create the admin account. The user name is up to you.
+4. Behind a reverse proxy (nginx, Nginx Proxy Manager, ...): open Homewarden through it and
+   go to Settings, Network, Reverse proxy. It shows the proxy's address; click Trust.
 
 ## 2. Devices and integrations
 

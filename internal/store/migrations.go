@@ -312,4 +312,16 @@ CREATE TABLE component_holds (
 	PRIMARY KEY (device_id, component_id)
 );
 `,
+	// 18: API tokens can expire (0 = never).
+	`ALTER TABLE api_tokens ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0;`,
+	// 19: accounts at the SSO provider, by its stable id (issuer + subject), never by name.
+	`
+CREATE TABLE user_identities (
+	issuer     TEXT NOT NULL,
+	subject    TEXT NOT NULL,
+	user_id    INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (issuer, subject)
+);
+`,
 }

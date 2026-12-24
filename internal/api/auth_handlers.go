@@ -33,7 +33,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u store.Us
 		return err
 	}
 	_ = s.Store.TouchLogin(r.Context(), u.ID)
-	setSessionCookie(w, r, token, exp)
+	s.setSessionCookie(w, r, token, exp)
 	return nil
 }
 
@@ -55,7 +55,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusConflict, "setup_done")
 		return
 	}
-	ip := "setup:" + clientIP(r)
+	ip := "setup:" + s.clientIP(r)
 	if d := s.limiter.Blocked(ip); d > 0 {
 		writeJSON(w, http.StatusTooManyRequests, APIError{Error: "rate_limited", Detail: map[string]int{"retryAfter": int(math.Ceil(d.Seconds()))}})
 		return
@@ -105,8 +105,16 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userKey := "u:" + strings.ToLower(strings.TrimSpace(in.Username))
-	ipKey := "ip:" + clientIP(r)
-	for _, k := range []string{userKey, ipKey} {
+	ipKey := "ip:" + s.clientIP(r)
+	// The account key stops guessing from many addresses. An address that signed in to the
+	// account before is only held to its own failures, so nobody can lock a known user
+	// out by failing on purpose.
+	knownKey := userKey + "|" + ipKey
+	keys := []string{userKey, ipKey}
+	if s.limiter.Known(knownKey) {
+		keys = []string{ipKey}
+	}
+	for _, k := range keys {
 		if d := s.limiter.Blocked(k); d > 0 {
 			writeJSON(w, http.StatusTooManyRequests, APIError{Error: "rate_limited", Detail: map[string]int{"retryAfter": int(math.Ceil(d.Seconds()))}})
 			return
@@ -151,6 +159,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	s.limiter.Success(userKey)
 	s.limiter.Success(ipKey)
+	s.limiter.Remember(knownKey)
 	if err := s.startSession(w, r, u); err != nil {
 		internal(w, err)
 		return
@@ -162,7 +171,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil {
 		_ = s.Store.DeleteSession(r.Context(), auth.HashToken(c.Value))
 	}
-	clearSessionCookie(w, r)
+	s.clearSessionCookie(w, r)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -173,7 +182,10 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	p := PrincipalFrom(r)
-	var in struct{ Current, New string }
+	var in struct {
+		Current, New string
+		RevokeTokens bool
+	}
 	if !readJSON(w, r, &in) {
 		return
 	}
@@ -196,6 +208,12 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	// Other devices logged in with the old password are signed out.
 	_ = s.Store.DeleteUserSessions(r.Context(), p.User.ID, p.SessionHash)
+	if in.RevokeTokens {
+		if err := s.Store.DeleteUserTokens(r.Context(), p.User.ID); err != nil {
+			internal(w, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

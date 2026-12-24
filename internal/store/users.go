@@ -29,6 +29,8 @@ type User struct {
 	Prefs        json.RawMessage `json:"prefs"`
 	CreatedAt    int64           `json:"createdAt"`
 	LastLogin    *int64          `json:"lastLogin"`
+	// SSOLinked: the account can sign in through the SSO provider.
+	SSOLinked bool `json:"ssoLinked"`
 }
 
 // ---- roles
@@ -126,12 +128,12 @@ func (s *Store) RoleInUse(ctx context.Context, id int64) (bool, error) {
 
 // ---- users
 
-const userCols = "id, username, password_hash, role_id, totp_secret, totp_enabled, disabled, prefs, created_at, last_login"
+const userCols = "id, username, password_hash, role_id, totp_secret, totp_enabled, disabled, prefs, created_at, last_login, EXISTS(SELECT 1 FROM user_identities i WHERE i.user_id = users.id)"
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	var prefs string
-	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.RoleID, &u.TOTPSecret, &u.TOTPEnabled, &u.Disabled, &prefs, &u.CreatedAt, &u.LastLogin)
+	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.RoleID, &u.TOTPSecret, &u.TOTPEnabled, &u.Disabled, &prefs, &u.CreatedAt, &u.LastLogin, &u.SSOLinked)
 	u.Prefs = json.RawMessage(prefs)
 	return u, err
 }
@@ -233,6 +235,43 @@ func (s *Store) AdminCount(ctx context.Context) (int, error) {
 	err := s.DB.QueryRowContext(ctx,
 		"SELECT COUNT(*) FROM users u JOIN roles r ON r.id = u.role_id WHERE r.name = 'Admin' AND r.builtin = 1 AND u.disabled = 0").Scan(&n)
 	return n, err
+}
+
+// ---- SSO identities
+
+// ErrIdentityTaken means the provider account already belongs to another user.
+var ErrIdentityTaken = errors.New("this provider account is linked to another user")
+
+// UserByIdentity returns the user linked to an account at the SSO provider.
+func (s *Store) UserByIdentity(ctx context.Context, issuer, subject string) (User, error) {
+	var id int64
+	err := s.DB.QueryRowContext(ctx, "SELECT user_id FROM user_identities WHERE issuer = ? AND subject = ?", issuer, subject).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, err
+	}
+	return s.User(ctx, id)
+}
+
+// LinkIdentity ties a provider account to a user and replaces the user's older link.
+func (s *Store) LinkIdentity(ctx context.Context, userID int64, issuer, subject string) error {
+	u, err := s.UserByIdentity(ctx, issuer, subject)
+	if err == nil && u.ID != userID {
+		return ErrIdentityTaken
+	}
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	_, err = s.DB.ExecContext(ctx, "INSERT OR REPLACE INTO user_identities(issuer, subject, user_id, created_at) VALUES(?, ?, ?, ?)", issuer, subject, userID, now())
+	return err
+}
+
+// UnlinkIdentity removes a user's link to the SSO provider.
+func (s *Store) UnlinkIdentity(ctx context.Context, userID int64) error {
+	_, err := s.DB.ExecContext(ctx, "DELETE FROM user_identities WHERE user_id = ?", userID)
+	return err
 }
 
 // ---- sessions

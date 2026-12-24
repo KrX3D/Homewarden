@@ -1,8 +1,10 @@
 // What the firewall / VLAN rules must allow: core needs plus each installed
 // integration's ports (from its manifest).
-import { useEffect, useState } from 'react';
-import { get, type Integration } from '../api';
+import { useEffect, useState, type FormEvent } from 'react';
+import { get, put, type Integration } from '../api';
 import { useLang, useT } from '../i18n';
+import { useSession } from '../session';
+import { ErrorAlert, useAction } from '../components/ui';
 import { settingsTabs } from '../extensions';
 import { tx } from './software';
 
@@ -42,13 +44,51 @@ const CORE: Port[] = [
   { target: 'internet', proto: 'tcp', port: '443', note: { en: 'integration catalog (GitHub or your Gitea), notifications (Discord, Telegram, ntfy.sh), your SSO provider', de: 'Integrationskatalog (GitHub oder dein Gitea), Benachrichtigungen (Discord, Telegram, ntfy.sh), dein SSO-Anbieter' } },
 ];
 
+type Proxies = { trusted: string[]; peer: string; client: string; forwarded: boolean; viaProxy: boolean };
+
+/** Which reverse proxies may say who the client is (X-Forwarded-* headers). */
+function ProxyCard() {
+  const t = useT();
+  const [info, setInfo] = useState<Proxies | null>(null);
+  const [text, setText] = useState('');
+  const [ok, setOk] = useState(false);
+  const { busy, error, run } = useAction();
+  const show = (r: Proxies) => { setInfo(r); setText(r.trusted.join('\n')); };
+  useEffect(() => { get<Proxies>('/api/settings/proxies').then(show).catch(() => {}); }, []);
+  if (!info) return null;
+  const save = (list: string[]) => run(async () => { show(await put<Proxies>('/api/settings/proxies', { trusted: list })); setOk(true); });
+  const lines = text.split(/[\s,]+/).filter(Boolean);
+  return (
+    <form className="card" onSubmit={(e: FormEvent) => { e.preventDefault(); save(lines); }}>
+      <h2>{t('proxy.title')}</h2>
+      <p className="small muted">{t('proxy.intro')}</p>
+      {info.forwarded && !info.viaProxy && (
+        <div className="alert warn small stack" style={{ gap: 8 }}>
+          <span>{t('proxy.untrusted', { ip: info.peer })}</span>
+          <div><button id="proxy-trust" className="btn sm" type="button" disabled={busy} onClick={() => save([...info.trusted, info.peer])}>{t('proxy.trust', { ip: info.peer })}</button></div>
+        </div>
+      )}
+      <label className="field">{t('proxy.list')}
+        <textarea id="proxy-list" className="mono" rows={3} value={text} onChange={(e) => { setOk(false); setText(e.target.value); }} placeholder="192.168.90.203" />
+        <span className="hint">{t('proxy.listHint')}</span>
+      </label>
+      <span className="small muted">{t('proxy.you', { ip: info.client })}</span>
+      {ok && <div className="alert ok">{t('conn.saved')}</div>}
+      <ErrorAlert error={error} />
+      <div><button className="btn" type="submit" disabled={busy}>{t('common.save')}</button></div>
+    </form>
+  );
+}
+
 function NetworkTab() {
   const t = useT();
+  const { can } = useSession();
   const lang = useLang();
   const [list, setList] = useState<Integration[]>([]);
   useEffect(() => { get<Integration[]>('/api/integrations').then(setList).catch(() => {}); }, []);
   return (
     <section className="stack">
+      {can('settings.manage') && <ProxyCard />}
       <p className="muted">{t('net.intro')}</p>
       <div className="alert info small">{t('net.vlan')}</div>
       <div className="grid-2">

@@ -127,6 +127,7 @@ function TokensTab() {
   const [list, setList] = useState<APIToken[]>([]);
   const [name, setName] = useState('');
   const [readOnly, setReadOnly] = useState(false);
+  const [expires, setExpires] = useState(0);
   const [created, setCreated] = useState('');
   const [copied, setCopied] = useState(false);
   const [enabled, setEnabled] = useState<boolean | null>(null);
@@ -158,9 +159,15 @@ function TokensTab() {
         </div>
       )}
       <p className="muted">{t('tokens.intro')}</p>
-      <form className="row" onSubmit={(e) => { e.preventDefault(); run(async () => { const r = await post<{ token: string }>('/api/me/tokens', { name, readOnly }); setCreated(r.token); setName(''); setReadOnly(false); load(); }); }}>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); run(async () => { const r = await post<{ token: string }>('/api/me/tokens', { name, readOnly, expiresDays: expires }); setCreated(r.token); setName(''); setReadOnly(false); setExpires(0); load(); }); }}>
         <input id="token-name" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Home Assistant" required style={{ maxWidth: 280 }} />
         <label className="check small"><input id="token-readonly" type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} />{t('tokens.readOnly')}</label>
+        <label className="check small">{t('tokens.expires')}
+          <select id="token-expires" value={expires} onChange={(e) => setExpires(Number(e.target.value))}>
+            <option value={0}>{t('users.never')}</option>
+            {[30, 90, 365].map((n) => <option key={n} value={n}>{t('tokens.days', { n })}</option>)}
+          </select>
+        </label>
         <button className="btn" type="submit" disabled={busy}><IconPlus />{t('tokens.create')}</button>
       </form>
       {created && (
@@ -175,9 +182,10 @@ function TokensTab() {
       <ErrorAlert error={error} />
       {list.length > 0 && (
         <div className="table-wrap"><table className="tbl">
-          <thead><tr><th>{t('cred.name')}</th><th>{t('tokens.access')}</th><th>{t('tokens.created')}</th><th>{t('tokens.lastUsed')}</th><th></th></tr></thead>
+          <thead><tr><th>{t('cred.name')}</th><th>{t('tokens.access')}</th><th>{t('tokens.created')}</th><th>{t('tokens.lastUsed')}</th><th>{t('tokens.expires')}</th><th></th></tr></thead>
           <tbody>{list.map((x) => (
             <tr key={x.id}><td>{x.name}{x.hint && <span className="mono muted small"> · hw_…{x.hint}</span>}</td><td><span className={'pill ' + (x.readOnly ? 'off' : 'accent')}>{x.readOnly ? t('tokens.readOnlyShort') : t('tokens.full')}</span></td><td className="small muted">{formatTime(lang, x.createdAt)}</td><td className="small muted">{x.lastUsed ? formatAgo(lang, x.lastUsed) : t('users.never')}</td>
+              <td className="small muted">{x.expiresAt && x.expiresAt * 1000 < Date.now() ? <span className="pill crit">{t('tokens.expired')}</span> : formatTime(lang, x.expiresAt) || t('users.never')}</td>
               <td style={{ textAlign: 'right' }}><ConfirmButton label={t('tokens.revoke')} onConfirm={() => run(async () => { await del(`/api/me/tokens/${x.id}`); load(); })} /></td></tr>
           ))}</tbody>
         </table></div>
