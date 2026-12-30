@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 )
 
 // NotifyChannel is a destination for notifications. Config is vault-encrypted because
@@ -104,6 +105,20 @@ func (s *Store) MarkSent(ctx context.Context, key string) (bool, error) {
 // ClearSent forgets keys with a prefix (e.g. a warning that went away may fire again).
 func (s *Store) ClearSent(ctx context.Context, prefix string) error {
 	_, err := s.DB.ExecContext(ctx, "DELETE FROM notify_sent WHERE key LIKE ? ESCAPE '\\'", escapeLike(prefix)+"%")
+	return err
+}
+
+// ClearSentExcept forgets the keys with a prefix that are not in keep.
+func (s *Store) ClearSentExcept(ctx context.Context, prefix string, keep []string) error {
+	q := "DELETE FROM notify_sent WHERE key LIKE ? ESCAPE '\\'"
+	args := []any{escapeLike(prefix) + "%"}
+	if len(keep) > 0 {
+		q += " AND key NOT IN (?" + strings.Repeat(", ?", len(keep)-1) + ")"
+		for _, k := range keep {
+			args = append(args, k)
+		}
+	}
+	_, err := s.DB.ExecContext(ctx, q, args...)
 	return err
 }
 

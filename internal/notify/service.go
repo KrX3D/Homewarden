@@ -230,8 +230,9 @@ func (s *Service) onSoftware(ctx context.Context, deviceID int64) {
 	}
 
 	// Warnings: notify once while a warning is present; clear when it goes away.
+	// A failed scan has no facts and says nothing about the warnings.
 	f, err := s.St.DeviceFacts(ctx, deviceID)
-	if err != nil {
+	if err != nil || f.Error != "" {
 		return
 	}
 	var facts struct {
@@ -243,22 +244,17 @@ func (s *Service) onSoftware(ctx context.Context, deviceID int64) {
 	if facts.EOLPassed {
 		facts.Warnings = append(facts.Warnings, "eol")
 	}
-	present := map[string]bool{}
+	prefix := fmt.Sprintf("warn:%d:", deviceID)
+	keep := make([]string, 0, len(facts.Warnings))
 	for _, w := range facts.Warnings {
-		present[w] = true
-		if ok, _ := s.St.MarkSent(ctx, fmt.Sprintf("warn:%d:%s:", deviceID, w)); ok {
+		key := prefix + w + ":"
+		keep = append(keep, key)
+		if ok, _ := s.St.MarkSent(ctx, key); ok {
 			s.Dispatch(ctx, EvWarnings, Message{Title: fmt.Sprintf(s.text(set.Lang, "%s: warning", "%s: Warnung"), d.Name),
 				Body: withDetail(warningText(set.Lang, w), facts.Details[w]), Priority: 1, Link: s.link(set, d.ID)})
 		}
 	}
-	for _, w := range []string{"undervoltage", "disk_problems", "datastore_full", "backup_old", "backup_errors", "unifi_offline", "eol",
-		"public_flash", "public_shares", "smb1_on", "upnp_on", "autostart_off", "no_healthcheck", "latest_tag", "stale_share_cfg",
-		"privileged", "no_notify_agent", "stale_template", "docker_img_full", "auto_update_overlap",
-		"npm_host_offline", "npm_cert_expiring", "npm_upstream_down", "syno_disk_problems", "syno_power_recovery_off", "weak_wifi", "ccu_restart_required", "ccu_not_connected", "gitea_actions_failed", "gitea_runner_offline"} {
-		if !present[w] {
-			_ = s.St.ClearSent(ctx, fmt.Sprintf("warn:%d:%s:", deviceID, w))
-		}
-	}
+	_ = s.St.ClearSentExcept(ctx, prefix, keep)
 }
 
 // withDetail appends what a warning is about (facts.warningDetails), e.g. share names.
@@ -288,6 +284,8 @@ func warningText(lang, w string) string {
 		"npm_upstream_down":  "A proxy host's upstream does not answer.",
 		"syno_disk_problems": "A Synology drive or volume is not healthy.", "syno_power_recovery_off": "Restore power automatically is off on the Synology NAS.",
 		"gitea_actions_failed": "The newest run of a Gitea Actions workflow failed.", "gitea_runner_offline": "A Gitea Actions runner is offline.",
+		"wan_down": "The UniFi gateway reports the internet connection (WAN) as down.", "backup_verify_failed": "Verifying the newest backup of at least one guest failed on the Backup Server.",
+		"ssh_needed": "Installing Proxmox updates needs SSH, which is not set up or does not work.", "adguard_protection_off": "AdGuard Home protection is turned off: queries are answered without blocking.",
 	}
 	de := map[string]string{
 		"weak_wifi": "Schwaches WLAN-Signal.", "ccu_restart_required": "Die CCU muss neu gestartet werden, um das Funkmodul wieder zu nutzen.", "ccu_not_connected": "Keine CCU ist mit dem Funkmodul verbunden.",
@@ -307,6 +305,8 @@ func warningText(lang, w string) string {
 		"npm_upstream_down":  "Das Ziel eines Proxy-Hosts antwortet nicht.",
 		"syno_disk_problems": "Eine Synology-Platte oder ein Volume ist nicht in Ordnung.", "syno_power_recovery_off": "Stromversorgung automatisch wiederherstellen ist auf dem Synology-NAS aus.",
 		"gitea_actions_failed": "Der neueste Lauf eines Gitea-Actions-Workflows ist fehlgeschlagen.", "gitea_runner_offline": "Ein Gitea-Actions-Runner ist offline.",
+		"wan_down": "Das UniFi-Gateway meldet die Internetverbindung (WAN) als ausgefallen.", "backup_verify_failed": "Die Prüfung (Verify) des neuesten Backups mindestens eines Gasts ist auf dem Backup Server fehlgeschlagen.",
+		"ssh_needed": "Proxmox-Updates zu installieren braucht SSH, das nicht eingerichtet ist oder nicht funktioniert.", "adguard_protection_off": "Der Schutz von AdGuard Home ist aus: Anfragen werden ohne Blockieren beantwortet.",
 	}
 	m := en
 	if lang == "de" {
@@ -467,17 +467,15 @@ func (s *Service) onMetricWarnings(ctx context.Context, deviceID int64, warnings
 		return
 	}
 	set := LoadSettings(ctx, s.St)
-	present := map[string]bool{}
+	prefix := fmt.Sprintf("mwarn:%d:", deviceID)
+	keep := make([]string, 0, len(warnings))
 	for _, w := range warnings {
-		present[w] = true
-		if ok, _ := s.St.MarkSent(ctx, fmt.Sprintf("mwarn:%d:%s:", deviceID, w)); ok {
+		key := prefix + w + ":"
+		keep = append(keep, key)
+		if ok, _ := s.St.MarkSent(ctx, key); ok {
 			s.Dispatch(ctx, EvWarnings, Message{Title: fmt.Sprintf(s.text(set.Lang, "%s: warning", "%s: Warnung"), d.Name),
 				Body: warningText(set.Lang, w), Priority: 1, Link: s.link(set, d.ID)})
 		}
 	}
-	for _, w := range []string{"disk_full", "hot", "smart_failing"} {
-		if !present[w] {
-			_ = s.St.ClearSent(ctx, fmt.Sprintf("mwarn:%d:%s:", deviceID, w))
-		}
-	}
+	_ = s.St.ClearSentExcept(ctx, prefix, keep)
 }

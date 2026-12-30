@@ -711,7 +711,8 @@ Compound lines are rejected (`conn.Sudo`); use one `ssh.exec` per command.
 - `internal/notify/` - channels (discord, ntfy, telegram, gotify, email, webhook; config
   vault-encrypted) and the service that follows server events: new updates /
   security updates (deduplicated in `notify_sent` per component+version), failed or
-  blocked jobs, fact warnings (sent once while present), offline after the device's
+  blocked jobs, fact warnings (sent once while present, again after they were gone; texts in
+  `warningText`, a test requires one for every code the integrations report), offline after the device's
   `config.notify.offlineMinutes` (+ "back online"). Messages in en/de (global setting).
 - Watching Homewarden itself (Settings, Notifications, card at the bottom;
   internal/notify/watch.go): setting `watch.heartbeat` {url, minutes} = GET to that URL
