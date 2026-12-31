@@ -103,6 +103,32 @@ func (s *Software) backupJob(ctx context.Context, run *Run) (string, any, error)
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
+var errBadBackup = errors.New("backup not stored")
+
+// sizeCheck fails the read when the download is empty or does not have the expected
+// size (want <= 0 = unknown). Failing inside the copy makes the target drop its partial
+// file, so a bad download is never stored and retention does not run.
+type sizeCheck struct {
+	r       io.Reader
+	want, n int64
+}
+
+func (c *sizeCheck) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	switch {
+	case c.want > 0 && c.n > c.want:
+		return n, fmt.Errorf("%w: the download is larger than the expected %d bytes", errBadBackup, c.want)
+	case err != io.EOF:
+		return n, err
+	case c.n == 0:
+		return n, fmt.Errorf("%w: the download is empty", errBadBackup)
+	case c.want > 0 && c.n < c.want:
+		return n, fmt.Errorf("%w: the download has %d bytes, expected %d", errBadBackup, c.n, c.want)
+	}
+	return n, err
+}
+
 // runBackup asks the integration for a backup, downloads it and stores it on the
 // device's target, then applies retention.
 func (s *Software) runBackup(ctx context.Context, run *Run, d store.Device) (map[string]any, error) {
@@ -127,6 +153,7 @@ func (s *Software) runBackup(ctx context.Context, run *Run, d store.Device) (map
 	}
 	var out struct {
 		Name     string `json:"name"`
+		Size     int64  `json:"size"` // bytes, 0 = unknown
 		Download struct {
 			URL     string            `json:"url"`
 			Headers map[string]string `json:"headers"`
@@ -164,7 +191,14 @@ func (s *Software) runBackup(ctx context.Context, run *Run, d store.Device) (map
 	}
 	rel := unsafeName.ReplaceAllString(d.Name, "_") + "/" + time.Now().Format("2006-01-02_150405") + "_" + name
 	run.Log("Copying to %s: %s", tgtRow.Name, rel)
-	n, err := tgt.Put(ctx, rel, io.LimitReader(resp.Body, 50<<30))
+	want := out.Size
+	if want <= 0 {
+		want = resp.ContentLength // -1 = unknown
+	}
+	n, err := tgt.Put(ctx, rel, &sizeCheck{r: io.LimitReader(resp.Body, 50<<30), want: want})
+	if errors.Is(err, errBadBackup) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, fmt.Errorf("write to %s: %w", tgtRow.Name, err)
 	}
