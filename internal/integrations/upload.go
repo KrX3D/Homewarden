@@ -82,7 +82,9 @@ func (c *call) httpUpload(o uploadOpts) map[string]any {
 	for k, v := range o.From.Headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := c.uploadClient(false).Do(req)
+	downClient := c.uploadClient(false)
+	defer downClient.CloseIdleConnections()
+	resp, err := downClient.Do(req)
 	if err != nil {
 		c.throw("http.upload download: %v", err)
 	}
@@ -109,7 +111,9 @@ func (c *call) httpUpload(o uploadOpts) map[string]any {
 	for k, v := range o.Headers {
 		up.Header.Set(k, v)
 	}
-	res, err := c.uploadClient(o.Insecure).Do(up)
+	upClient := c.uploadClient(o.Insecure)
+	defer upClient.CloseIdleConnections()
+	res, err := upClient.Do(up)
 	if err != nil {
 		// Devices often reboot into the new firmware before the answer is complete.
 		if errors.Is(err, io.EOF) || strings.Contains(err.Error(), "EOF") || strings.Contains(err.Error(), "connection reset") {

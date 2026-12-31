@@ -145,6 +145,7 @@ func (s *Software) runBackup(ctx context.Context, run *Run, d store.Device) (map
 		req.Header.Set(k, v)
 	}
 	client := &http.Client{Timeout: 30 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure}}}
+	defer client.CloseIdleConnections()
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("download: %w", err)
@@ -240,6 +241,7 @@ func (s *Software) evalGuard(ctx context.Context, d store.Device, g Guard) (bool
 			return false, err
 		}
 		client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+		defer client.CloseIdleConnections()
 		resp, err := client.Do(req)
 		if err != nil {
 			return false, err
