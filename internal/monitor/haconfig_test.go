@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"sort"
 	"strings"
@@ -133,7 +132,7 @@ func TestHAConfigFake(t *testing.T) {
 		"lovelace/resources":        []map[string]any{{"url": "/hacsfiles/bar-card/bar-card.js", "type": "module"}, {"url": "https://cdn.example/x.js", "type": "module"}},
 	}
 	up := websocket.Upgrader{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv, noneOpen := connServer(t, nil, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/websocket" {
 			w.WriteHeader(http.StatusNotFound) // bar-card.js was deleted
 			return
@@ -174,8 +173,7 @@ func TestHAConfigFake(t *testing.T) {
 			}
 			c.WriteJSON(map[string]any{"id": id, "type": "result", "success": true, "result": res})
 		}
-	}))
-	defer srv.Close()
+	})
 	st, err := store.Open(t.TempDir() + "/hw.db")
 	if err != nil {
 		t.Fatal(err)
@@ -198,6 +196,7 @@ func TestHAConfigFake(t *testing.T) {
 	if !res.OK || !strings.HasPrefix(res.Msg, "3 dashboards") {
 		t.Fatalf("ignored: %v %q", res.OK, res.Msg)
 	}
+	noneOpen()
 }
 
 // TestHAConfigLive checks a real Home Assistant (read only):

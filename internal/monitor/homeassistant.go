@@ -108,6 +108,7 @@ func (r *Runner) checkHA(ctx context.Context, cfg Config, deviceID *int64) Resul
 	}
 	req.Header.Set("Authorization", "Bearer "+t.token)
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: t.insecure}}}
+	defer client.CloseIdleConnections()
 	resp, err := client.Do(req)
 	if err != nil {
 		return Result{Msg: "Home Assistant: " + err.Error()}
