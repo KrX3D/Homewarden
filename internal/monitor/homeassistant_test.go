@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -69,15 +68,14 @@ func TestHATargetFromDevice(t *testing.T) {
 
 // TestHACheckFake runs the whole check against a fake /api/states.
 func TestHACheckFake(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv, noneOpen := connServer(t, nil, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/api/states" || r.Header.Get("Authorization") != "Bearer tok" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
 		w.Header().Set("Date", "Sat, 14 Nov 2026 12:00:00 GMT")
 		w.Write([]byte(`[{"entity_id":"sensor.bitshake_power","state":"unavailable","last_changed":"2026-11-06T09:00:00.000000+00:00","attributes":{}}]`))
-	}))
-	defer srv.Close()
+	})
 	st, err := store.Open(t.TempDir() + "/hw.db")
 	if err != nil {
 		t.Fatal(err)
@@ -99,4 +97,5 @@ func TestHACheckFake(t *testing.T) {
 	if res = r.Test(ctx, "ha", Config{Entities: []string{"x"}}, &d.ID); res.OK || !strings.Contains(res.Msg, "refused") {
 		t.Fatalf("bad token: %v %q", res.OK, res.Msg)
 	}
+	noneOpen()
 }

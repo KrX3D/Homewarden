@@ -193,6 +193,9 @@ func Check(ctx context.Context, typ string, c Config) Result {
 		}
 		req.Header.Set("User-Agent", "Homewarden-Monitor")
 		client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: c.Insecure}}}
+		// Every check connects anew (real timing, current certificate), so close the
+		// connection afterwards; an idle one would stay open as long as the server lets it.
+		defer client.CloseIdleConnections()
 		resp, err := client.Do(req)
 		if err != nil {
 			return Result{Ms: ms(), Msg: err.Error()}

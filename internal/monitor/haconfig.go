@@ -370,6 +370,7 @@ func haFetchConfig(ctx context.Context, t haTarget) (haConfigData, error) {
 
 	// Local resources (/local, /hacsfiles): a deleted card leaves its resource behind.
 	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: t.insecure}}}
+	defer client.CloseIdleConnections()
 	for _, res := range d.resources {
 		if !strings.HasPrefix(res.URL, "/") || strings.HasPrefix(res.URL, "//") {
 			continue // external URLs are not Homewarden's to fetch

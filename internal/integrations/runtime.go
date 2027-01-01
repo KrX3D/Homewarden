@@ -597,7 +597,9 @@ func DockerTransport(ep string) (http.RoundTripper, string, error) {
 		if sock == "" {
 			sock = "/var/run/docker.sock"
 		}
-		return &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		// The transport is new for every caller, so a kept-alive connection would never be
+		// reused, only stay open.
+		return &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, "unix", sock)
 		}}, "http://docker", nil
