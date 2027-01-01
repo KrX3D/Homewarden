@@ -42,7 +42,8 @@ type Host struct {
 	Sleep func(time.Duration)
 }
 
-// transport is the round tripper for script HTTP: Host.Transport or a real one.
+// transport is the round tripper for script HTTP: Host.Transport or a real one. It is
+// new for every caller, who must close its idle connections when done.
 func (h *Host) transport(insecure bool) http.RoundTripper {
 	if h != nil && h.Transport != nil {
 		return h.Transport
@@ -570,6 +571,7 @@ func (c *call) httpRequest(o httpOpts) map[string]any {
 			return nil
 		},
 	}
+	defer client.CloseIdleConnections()
 	resp, err := client.Do(req)
 	if err != nil {
 		c.throw("http.request %s: %v", u.Host, err)

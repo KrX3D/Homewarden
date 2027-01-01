@@ -453,6 +453,9 @@ decision is made or changed, update it in the same PR.
   (wled OTA, synology, gitea, adguard, npm, tasmota, nanokvm, slzb, hb-rf-eth, deploydeck)
   end to end against in-process fakes of the device and of GitHub/Synology/SMLIGHT/bitShake.
   New integrations get a fake there.
+- An `http.Client` with its own `http.Transport` built per call needs `defer
+  client.CloseIdleConnections()`, else its connection stays open as long as the server allows.
+  `internal/conntest` counts a test server's open connections.
 - `internal/jobs/` - runner (4 workers, one job per device at a time, live log via
   `job.log`/`job.status` SSE) and `Software` (scan/update handlers, discovery of child
   devices, auto-scan on presence ready + every 6h, history/job pruning after 1 year).

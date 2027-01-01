@@ -121,6 +121,7 @@ func (s *Software) restoreJob(ctx context.Context, run *Run) (string, any, error
 	}
 	insecure, _ := integrations.Settings(s.St.WithDefaults(ctx, d))["insecure"].(bool)
 	client := &http.Client{Timeout: 30 * time.Minute, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure}}}
+	defer client.CloseIdleConnections()
 	run.Log("Uploading %s (%d MB) to %s", b.Name, b.Size>>20, u.Host)
 	resp, err := client.Do(req)
 	if err != nil {
