@@ -695,9 +695,11 @@ Compound lines are rejected (`conn.Sudo`); use one `ssh.exec` per command.
   `local` (absolute path in the container, e.g. `/backups` from the Unraid template).
   Writes go to `<file>.part` then rename. Paths are clamped inside the target.
 - `internal/jobs/backup.go` - `backup` job: integration `backup()` returns
-  `{name, download: {url, headers}}`; the core checks the URL against the
+  `{name, size?, download: {url, headers}}`; the core checks the URL against the
   integration's allowed hosts, streams it to the target as `<device>/<date>_<name>`,
-  keeps the newest `keep` per device and target. Device config `backup`
+  keeps the newest `keep` per device and target. An empty download, or one that
+  differs from `size` (bytes; else Content-Length), fails the job: nothing is stored and
+  no old backup is removed (`sizeCheck`). Device config `backup`
   {targetId, beforeUpdate, keep}; `beforeUpdate` runs it inside update jobs (a failed
   backup stops the update unless forced). Device config `guards`: [{name, type ssh|http,
   command|url, contains, mode block|warn}] run before every update (ssh: exit 0 = busy;
